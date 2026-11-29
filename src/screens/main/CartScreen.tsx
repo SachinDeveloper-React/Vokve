@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, Lock } from 'lucide-react-native';
 import { CartLineCard } from '../../components/cart/CartLineCard';
 import { CartPromiseStrip } from '../../components/cart/CartPromiseStrip';
 import { CouponCard } from '../../components/cart/CouponCard';
@@ -15,6 +15,7 @@ import { Icon } from '../../components/media/Icon';
 import { CoinProgressCard } from '../../components/shop/CoinProgressCard';
 import { PayAmount } from '../../components/shop/PayAmount';
 import { ShopPageHeader } from '../../components/shop/ShopPageHeader';
+import { useNotEnoughCoins } from '../../components/shop/useNotEnoughCoins';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -217,6 +218,14 @@ export const CartScreen = () => {
   const hasSoldOut = lines.some(line => !line.item.inStock);
   const short = quote?.coinsShort ?? 0;
   const blocked = hasSoldOut || short > 0;
+  // A sold-out line has to go, so that button is simply off; a short
+  // wallet looks unavailable but answers a tap with how many more it takes.
+  const coinsBlocked = !hasSoldOut && short > 0;
+  const notEnoughCoins = useNotEnoughCoins();
+  const onShortTap = useCallback(
+    () => notEnoughCoins(short),
+    [notEnoughCoins, short],
+  );
 
   // The coins this order must take, against the wallet (RULES R20) — only
   // where it must take some: a basket that coins merely discount has
@@ -354,18 +363,28 @@ export const CartScreen = () => {
             </VStack>
             <View style={styles.grow}>
               <Button
-                label="Proceed to Checkout"
+                label={coinsBlocked ? 'Not enough coins' : 'Proceed to Checkout'}
                 variant="brand"
                 fullWidth
-                disabled={blocked}
-                onPress={onCheckout}
-                iconPosition="trailing"
+                disabled={hasSoldOut}
+                unavailable={coinsBlocked}
+                accessibilityHint={
+                  coinsBlocked
+                    ? `You need ${formatCoins(short)} more coins`
+                    : undefined
+                }
+                onPress={coinsBlocked ? onShortTap : onCheckout}
+                iconPosition={coinsBlocked ? 'leading' : 'trailing'}
                 icon={
-                  <Icon
-                    as={ChevronRight}
-                    size="sm"
-                    tint={colors.primaryForeground}
-                  />
+                  coinsBlocked ? (
+                    <Icon as={Lock} size="sm" tint={colors.textSecondary} />
+                  ) : (
+                    <Icon
+                      as={ChevronRight}
+                      size="sm"
+                      tint={colors.primaryForeground}
+                    />
+                  )
                 }
               />
             </View>

@@ -99,6 +99,10 @@ export const Pressable = memo(
     const highlight = colors.muted;
     const highlightRest = useMemo(() => withAlpha(highlight, 0), [highlight]);
 
+    // No dependency array: on a phone Reanimated reads what the worklet
+    // closes over (`feedback`, the two highlight colours) by itself, and
+    // passing one makes it log "dependencies should only be used in web
+    // implementation" once for every Pressable drawn.
     const animatedStyle = useAnimatedStyle(() => {
       switch (feedback) {
         case 'opacity':
@@ -118,7 +122,7 @@ export const Pressable = memo(
         default:
           return {};
       }
-    }, [feedback, highlight, highlightRest]);
+    });
 
     return (
       <AnimatedPressable

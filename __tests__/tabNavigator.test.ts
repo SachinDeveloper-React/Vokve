@@ -90,11 +90,13 @@ describe('the bar the app draws itself', () => {
     expect(floatingTabBarStyles.wrap.position).toBe('absolute');
     expect(floatingTabBarStyles.wrap.paddingHorizontal).toBeGreaterThan(0);
     expect(floatingTabBarStyles.pill.borderRadius).toBe(radius.pill);
-    const { elevation, shadowOpacity } = floatingTabBarStyles.pill as {
-      elevation?: number;
-      shadowOpacity?: number;
-    };
-    expect(elevation ?? shadowOpacity ?? 0).toBeGreaterThan(0);
+    // iOS lifts it with a box shadow on the wrapper (a shadow on the
+    // translucent gradient itself cannot be drawn efficiently); Android
+    // with native elevation on the pill.
+    const { boxShadow } = floatingTabBarStyles.lift as { boxShadow?: string };
+    const { elevation } = floatingTabBarStyles.pill as { elevation?: number };
+    expect(Boolean(boxShadow) || (elevation ?? 0) > 0).toBe(true);
+    expect((floatingTabBarStyles.pill as { shadowOpacity?: number }).shadowOpacity).toBeUndefined();
   });
 
   test('the glass is translucent in both themes, under a highlight', () => {

@@ -18,6 +18,7 @@ import { Icon } from '../../components/media/Icon';
 import { PayAmount } from '../../components/shop/PayAmount';
 import { PriceBreakdown } from '../../components/shop/PriceBreakdown';
 import { ShopPageHeader } from '../../components/shop/ShopPageHeader';
+import { useNotEnoughCoins } from '../../components/shop/useNotEnoughCoins';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -258,6 +259,14 @@ export const CheckoutScreen = () => {
   ]);
 
   const soldOut = quote?.lines.find(line => !line.inStock) ?? null;
+  // Short of coins with an address in hand: the button says so, looks
+  // unavailable, and answers a tap with how many more it takes.
+  const coinsBlocked = soldOut === null && address !== null && short > 0;
+  const notEnoughCoins = useNotEnoughCoins();
+  const onShortTap = useCallback(
+    () => notEnoughCoins(short),
+    [notEnoughCoins, short],
+  );
   // The panel is for the split in between: an order of coins-only goods has
   // nothing to decide, and one of money-only goods no coins to decide about.
   // The quote's mode is the order's own, which an item may set (RULES R11).
@@ -480,13 +489,6 @@ export const CheckoutScreen = () => {
             </VStack>
             <View style={styles.grow}>
               <Button
-                // label={
-                //   !address
-                //     ? 'Add a delivery address'
-                //     : short > 0
-                //     ? 'Not enough coins'
-                //     : 'Continue to Payment'
-                // }
                 label={
                   !address
                     ? 'Add a delivery address'
@@ -496,15 +498,25 @@ export const CheckoutScreen = () => {
                 }
                 variant="brand"
                 fullWidth
-                disabled={soldOut !== null || (address !== null && short > 0)}
-                onPress={onContinue}
-                iconPosition="trailing"
+                disabled={soldOut !== null}
+                unavailable={coinsBlocked}
+                accessibilityHint={
+                  coinsBlocked
+                    ? `You need ${formatCoins(short)} more coins`
+                    : undefined
+                }
+                onPress={coinsBlocked ? onShortTap : onContinue}
+                iconPosition={coinsBlocked ? 'leading' : 'trailing'}
                 icon={
-                  <Icon
-                    as={ChevronRight}
-                    size="sm"
-                    tint={colors.primaryForeground}
-                  />
+                  coinsBlocked ? (
+                    <Icon as={Lock} size="sm" tint={colors.textSecondary} />
+                  ) : (
+                    <Icon
+                      as={ChevronRight}
+                      size="sm"
+                      tint={colors.primaryForeground}
+                    />
+                  )
                 }
               />
             </View>

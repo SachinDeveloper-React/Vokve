@@ -710,6 +710,29 @@ describe('ProductDetailScreen', () => {
     expect(text).toContain('Product Information'); // delivery and returns still apply
     expect(buttonNamed(tree, 'Sold out')?.props.disabled).toBe(true);
   });
+
+  test('a wallet short of the item keeps the button tappable, and the tap says how many more coins it takes', async () => {
+    mockRouteParams = { id: 'cap' };
+    checkoutApi.quote.mockImplementation(async () => ({
+      ...quoteFor(cap, null),
+      coinsShort: 1250,
+    }));
+    const tree = await render(<ProductDetailScreen />);
+
+    const button = buttonNamed(tree, 'Not enough coins');
+    expect(button?.props.unavailable).toBe(true);
+    expect(button?.props.disabled).toBe(false);
+
+    await pressButton(tree, 'Not enough coins');
+    expect(mockNavigate).not.toHaveBeenCalledWith(
+      'ShippingAddress',
+      expect.anything(),
+    );
+    const text = allText(tree);
+    expect(text).toContain('You need 1,250 more coins. Keep walking to earn them.');
+    // Not yet saved: the notice offers the wishlist, where Home tracks it.
+    expect(text).toContain('Save it');
+  });
 });
 
 describe('CartScreen', () => {
@@ -849,7 +872,19 @@ describe('CartScreen', () => {
     });
     text = flatText(tree);
     expect(text).toContain('You need 992 more coins for this order.');
-    expect(buttonNamed(tree, 'Proceed to Checkout')?.props.disabled).toBe(true);
+    // Short of coins the button says so and looks unavailable, but still
+    // answers a tap — with why, never with the shipping page.
+    const short = buttonNamed(tree, 'Not enough coins');
+    expect(short?.props.unavailable).toBe(true);
+    mockNavigate.mockClear();
+    await pressButton(tree, 'Not enough coins');
+    expect(mockNavigate).not.toHaveBeenCalledWith(
+      'ShippingAddress',
+      expect.anything(),
+    );
+    expect(flatText(tree)).toContain(
+      'You need 992 more coins. Keep walking to earn them.',
+    );
   });
 
   test('a money-only shop has no coins in its sums', async () => {

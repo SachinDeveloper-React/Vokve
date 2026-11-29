@@ -27,6 +27,7 @@ export type { PriceSize } from './Price';
 export { RatingStars, RatingPicker } from './RatingStars';
 export { WishlistButton } from './WishlistButton';
 export { useAddToCart } from './useAddToCart';
+export { useNotEnoughCoins } from './useNotEnoughCoins';
 export { ShopFilterSheet, NO_FILTERS, countFilters } from './ShopFilterSheet';
 export type { ShopFilters } from './ShopFilterSheet';
 export { QuantityStepper } from './QuantityStepper';

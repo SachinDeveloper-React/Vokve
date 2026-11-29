@@ -24,17 +24,37 @@ interface Props {
  * the label carry that. Two of these accents are indistinguishable to a
  * red-green colourblind reader, which is only acceptable because neither the
  * glyph nor the label depends on telling them apart.
+ *
+ * Four of these share a row on a phone, so a tile is about 80pt wide on a
+ * 390pt iPhone. The card's usual 16pt side padding left under 50pt for the
+ * words, and iOS's wider system font broke "Distance" before its last
+ * letter. The sides are tight here instead, and label and value each keep
+ * to one line, shrinking a little under a large text-size setting rather
+ * than wrapping.
  */
 export const MetricTile = memo(
   ({ icon, label, value, tint, onPress }: Props) => {
     const body = (
       <>
         <IconBadge icon={icon} tint={tint} size="sm" />
-        <AppText variant="micro" color="textSecondary" center>
+        <AppText
+          variant="micro"
+          color="textSecondary"
+          center
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
           {label}
         </AppText>
         <View style={styles.valueRow}>
-          <AppText variant="micro" style={{ color: tint }}>
+          <AppText
+            variant="micro"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[styles.value, { color: tint }]}
+          >
             {value}
           </AppText>
           {onPress ? <Icon as={ChevronRight} size="sm" tint={tint} /> : null}
@@ -68,6 +88,17 @@ export const MetricTile = memo(
 MetricTile.displayName = 'MetricTile';
 
 const styles = StyleSheet.create({
-  card: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.md },
-  valueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  card: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    maxWidth: '100%',
+  },
+  value: { flexShrink: 1 },
 });

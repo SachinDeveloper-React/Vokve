@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CircleCheck,
   Heart,
+  Lock,
   RotateCcw,
   Ruler,
   Star,
@@ -26,6 +27,7 @@ import {
 import { SPEC_ICONS } from '../../components/shop/productIcons';
 import { ShopPageHeader } from '../../components/shop/ShopPageHeader';
 import { SizePicker } from '../../components/shop/SizePicker';
+import { useNotEnoughCoins } from '../../components/shop/useNotEnoughCoins';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -250,6 +252,16 @@ export const ProductDetailScreen = () => {
   }, [color, item, navigation, size]);
 
   const short = (quote?.coinsShort ?? 0) > 0;
+  // The button stays tappable while the wallet is short, and says why. An
+  // item not yet saved is offered a place in the wishlist, where its bar
+  // shows on Home; one already saved points at the ways to earn.
+  const notEnoughCoins = useNotEnoughCoins();
+  const onShortTap = useCallback(() => {
+    notEnoughCoins(
+      quote?.coinsShort ?? 0,
+      isSaved ? undefined : { label: 'Save it', onPress: onTrackGoal },
+    );
+  }, [isSaved, notEnoughCoins, onTrackGoal, quote?.coinsShort]);
 
   const facts = useMemo<ProductInfoRow[]>(() => {
     if (!item) return [];
@@ -550,8 +562,19 @@ export const ProductDetailScreen = () => {
               }
               variant="brand"
               fullWidth
-              disabled={!item.inStock || short}
-              onPress={onRedeem}
+              disabled={!item.inStock}
+              unavailable={item.inStock && short}
+              icon={
+                item.inStock && short ? (
+                  <Icon as={Lock} size="sm" tint={colors.textSecondary} />
+                ) : undefined
+              }
+              accessibilityHint={
+                item.inStock && short && quote
+                  ? `You need ${formatCoins(quote.coinsShort)} more coins`
+                  : undefined
+              }
+              onPress={short ? onShortTap : onRedeem}
             />
             <HStack align="center" justify="center" gap="xxs">
               <Icon as={CircleCheck} size="xs" color="success" />

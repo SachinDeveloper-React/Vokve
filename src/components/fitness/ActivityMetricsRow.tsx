@@ -12,11 +12,9 @@ interface Props {
 }
 
 /**
- * The four-up summary under the step goal.
- *
- * Two columns rather than four across: at four, each tile is under 90pt wide on
- * a small phone and the values start wrapping mid-number. The grid widens on a
- * tablet where there is room for a single row.
+ * The four-up summary under the step goal, one row of four as the design
+ * draws it. Each tile is then under 90pt wide on a phone, which is why
+ * MetricTile keeps its words to one line instead of letting them wrap.
  */
 export const ActivityMetricsRow = memo(
   ({ distanceKm, activeMinutes, caloriesBurned, onPressAnalysis }: Props) => {

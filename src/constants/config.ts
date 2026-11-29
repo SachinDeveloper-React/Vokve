@@ -10,12 +10,13 @@ import { Platform } from 'react-native';
  * emulator reaches the host machine at 10.0.2.2, not localhost; a physical
  * device needs the machine's LAN address instead (D-31: staging comes later).
  */
-const LOCAL_API_HOST = Platform.OS === 'android' ? '10.97.33.237' : 'localhost';
+// const LOCAL_API_HOST = Platform.OS === 'android' ? '10.97.33.237' : 'localhost';
+const LOCAL_API_HOST = '192.168.0.112'
 
 export const config = {
   apiBaseUrl: __DEV__
     ? `http://${LOCAL_API_HOST}:3000/v1`
-    : 'https://vokve-backend-src.vercel.app/v1',
+    : 'https://vokve.com/v1',
   /**
    * The Google OAuth client ids, where this build needs to name them
    * (RULES O12).

@@ -1,5 +1,5 @@
 import React, { memo, useCallback } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardShown } from '../../hooks/useKeyboardShown';
@@ -189,20 +189,22 @@ export const FloatingTabBar = memo(({ items, activeName, onPress }: Props) => {
         { paddingBottom: Math.max(insets.bottom, spacing.md) },
       ]}
     >
-      <LinearGradient
-        colors={glass.gradient}
-        locations={glass.locations}
-        style={[floatingTabBarStyles.pill, { borderColor: glass.rim }]}
-      >
-        {items.map(item => (
-          <FloatingTab
-            key={item.name}
-            item={item}
-            active={item.name === activeName}
-            onPress={onPress}
-          />
-        ))}
-      </LinearGradient>
+      <View style={floatingTabBarStyles.lift}>
+        <LinearGradient
+          colors={glass.gradient}
+          locations={glass.locations}
+          style={[floatingTabBarStyles.pill, { borderColor: glass.rim }]}
+        >
+          {items.map(item => (
+            <FloatingTab
+              key={item.name}
+              item={item}
+              active={item.name === activeName}
+              onPress={onPress}
+            />
+          ))}
+        </LinearGradient>
+      </View>
     </View>
   );
 });
@@ -220,6 +222,26 @@ export const floatingTabBarStyles = StyleSheet.create({
     paddingHorizontal: spacing.base,
     paddingTop: spacing.sm,
   },
+  /**
+   * It floats, so it casts a shadow — the one thing a flush bar must not.
+   *
+   * On iOS the shadow is a `boxShadow` on a plain wrapper, not shadow*
+   * props on the gradient. A shadow on a view with no solid background
+   * makes UIKit work the shape out from the pixels on every frame, and
+   * the glass is translucent on purpose, so React Native logged "has a
+   * shadow set but cannot calculate shadow efficiently" for every bar.
+   * A box shadow is cut from the rounded outline instead, and only drawn
+   * outside it, so it never darkens the page showing through the glass.
+   * The figures are `elevation.medium`'s: a box-shadow blur is twice a
+   * UIKit shadow radius. Android keeps its native elevation on the pill.
+   */
+  lift: Platform.select({
+    ios: {
+      borderRadius: radius.pill,
+      boxShadow: '0px 6px 28px rgba(0, 0, 0, 0.12)',
+    },
+    default: {},
+  }),
   pill: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -227,8 +249,7 @@ export const floatingTabBarStyles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.xs,
-    // It floats, so it casts a shadow — the one thing a flush bar must not.
-    ...elevation.medium,
+    ...(Platform.OS === 'android' ? elevation.medium : null),
   },
   item: {
     flex: 1,
