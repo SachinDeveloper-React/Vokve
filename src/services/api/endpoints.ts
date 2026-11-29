@@ -22,6 +22,8 @@ import {
   coinTransactionSchema,
   contentTipSchema,
   referralCardsSchema,
+  campaignBannersSchema,
+  launchPopupsSchema,
   notificationCountsSchema,
   notificationPreferencesSchema,
   nutritionDaySchema,
@@ -821,6 +823,20 @@ const realContentApi: ContentApi = {
     ),
   referralCards: () =>
     request(referralCardsSchema, client => client.get('/content/referral-cards')),
+  campaignBanners: () =>
+    request(campaignBannersSchema, client => client.get('/content/campaign-banners')),
+  campaignBannerAction: (id, action) =>
+    request(okSchema, client =>
+      client.post(`/content/campaign-banners/${encodeURIComponent(id)}/${action}`),
+    ),
+  popups: trigger =>
+    request(launchPopupsSchema, client =>
+      client.get('/content/popups', { params: { trigger } }),
+    ),
+  popupAction: (id, action) =>
+    request(okSchema, client =>
+      client.post(`/content/popups/${encodeURIComponent(id)}/${action}`),
+    ),
 };
 
 const realNutritionApi: NutritionApi = {
@@ -1203,6 +1219,12 @@ export const hydrationApi: HydrationApi = {
 export const contentApi: ContentApi = {
   tip: topic => pick('mockContentApi', realContentApi).tip(topic),
   referralCards: () => pick('mockContentApi', realContentApi).referralCards(),
+  campaignBanners: () => pick('mockContentApi', realContentApi).campaignBanners(),
+  campaignBannerAction: (id, action) =>
+    pick('mockContentApi', realContentApi).campaignBannerAction(id, action),
+  popups: trigger => pick('mockContentApi', realContentApi).popups(trigger),
+  popupAction: (id, action) =>
+    pick('mockContentApi', realContentApi).popupAction(id, action),
 };
 
 export const nutritionApi: NutritionApi = {

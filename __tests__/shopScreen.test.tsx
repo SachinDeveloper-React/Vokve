@@ -52,7 +52,12 @@ jest.mock('../src/services/api/endpoints', () => ({
    * beside it: a promo is never worth a spinner, so a card that has not
    * arrived is simply not drawn — which keeps these tests about the screen.
    */
-  contentApi: { referralCards: jest.fn(() => new Promise(() => {})) },
+  contentApi: {
+    referralCards: jest.fn(() => new Promise(() => {})),
+    // Left on its way too: a banner that has not arrived is not drawn.
+    campaignBanners: jest.fn(() => new Promise(() => {})),
+    campaignBannerAction: jest.fn(async () => ({ ok: true })),
+  },
   shopApi: {
     suggestions: jest.fn(async () => ({ data: [] })),
     items: jest.fn(),

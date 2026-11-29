@@ -3182,6 +3182,25 @@ export const mockContentApi: ContentApi = {
       ),
     });
   },
+  // No campaign is written against the mock: a banner is the operator's,
+  // and the demo has no operator.
+  async campaignBanners() {
+    await delay();
+    return { banners: [] };
+  },
+  async campaignBannerAction() {
+    await delay();
+    return { ok: true };
+  },
+  // Nor is a pop-up: the demo opens on Home with nothing in the way.
+  async popups() {
+    await delay();
+    return { mode: 'carousel', autoAdvanceSeconds: 5, resumeAfterMinutes: 30, popups: [] };
+  },
+  async popupAction() {
+    await delay();
+    return { ok: true };
+  },
 };
 
 /**

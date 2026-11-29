@@ -38,6 +38,9 @@ jest.mock('../src/services/api/endpoints', () => ({
   contentApi: {
     tip: jest.fn(() => new Promise(() => {})),
     referralCards: jest.fn(() => new Promise(() => {})),
+    // No campaign for this member: a banner draws nothing (RULES M13).
+    campaignBanners: jest.fn(() => new Promise(() => {})),
+    campaignBannerAction: jest.fn(async () => ({ ok: true })),
   },
 }));
 

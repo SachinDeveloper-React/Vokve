@@ -671,7 +671,9 @@ export type NotificationRoute =
         | 'HealthCheckup'
         | 'Notifications'
         | 'Wishlist'
-        | 'About';
+        | 'About'
+        | 'Nutrition'
+        | 'Orders';
     }
   /** A tab, which is reached through `Main` rather than pushed. */
   | { kind: 'tab'; name: 'Wallet' | 'Home' | 'Shop' }
@@ -733,6 +735,15 @@ export function routeForLink(link: string | null | undefined): NotificationRoute
       return screen('StepTracking');
     case 'wishlist':
       return screen('Wishlist');
+    // Added with campaigns (RULES M13): a diet suggestion opens Nutrition.
+    case 'nutrition':
+      return screen('Nutrition');
+    case 'hydration':
+      return screen('Hydration');
+    case 'challenges':
+      return screen('Challenges');
+    case 'orders':
+      return screen('Orders');
     // The About screen is where the version and the store button are.
     case 'update':
       return screen('About');

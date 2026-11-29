@@ -88,6 +88,8 @@ jest.mock('../src/services/api/endpoints', () => {
     contentApi: {
       tip: jest.fn((topic: string) => api.mockContentApi.tip(topic)),
       referralCards: jest.fn(() => api.mockContentApi.referralCards()),
+      campaignBanners: jest.fn(() => api.mockContentApi.campaignBanners()),
+      campaignBannerAction: jest.fn(async () => ({ ok: true })),
     },
   };
 });

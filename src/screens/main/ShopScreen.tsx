@@ -16,6 +16,7 @@ import { ShopSearchBar } from '../../components/shop/ShopSearchBar';
 import { TopCategoriesGrid } from '../../components/shop/TopCategoriesGrid';
 import { WishlistGoalsCard } from '../../components/shop/WishlistGoalsCard';
 import { LoadState } from '../../components/ui/LoadState';
+import { CampaignBanner } from '../../components/campaign/CampaignBanner';
 import { ReferralPromoCard } from '../../components/referral/ReferralPromoCard';
 import { Screen } from '../../components/ui/Screen';
 import { useServerRead } from '../../hooks/useServerRead';
@@ -252,6 +253,9 @@ export const ShopScreen = () => {
           onPressItem={onOpenSuggestion}
           onPressViewAll={onOpenWishlist}
         />
+
+        {/* The operator's campaign for this member, when there is one (RULES M13). */}
+        <CampaignBanner placement="shop" />
 
         <ReferralPromoCard
           card={referralCard}

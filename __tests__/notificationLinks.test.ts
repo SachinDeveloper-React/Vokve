@@ -34,6 +34,11 @@ describe('routeForLink', () => {
     expect(routeForLink('shop')).toEqual({ kind: 'tab', name: 'Shop' });
     expect(routeForLink('home')).toEqual({ kind: 'tab', name: 'Home' });
     expect(routeForLink('wallet')).toEqual({ kind: 'tab', name: 'Wallet' });
+    // Added with campaigns (RULES M13).
+    expect(routeForLink('nutrition')).toEqual({ kind: 'screen', name: 'Nutrition' });
+    expect(routeForLink('hydration')).toEqual({ kind: 'screen', name: 'Hydration' });
+    expect(routeForLink('challenges')).toEqual({ kind: 'screen', name: 'Challenges' });
+    expect(routeForLink('orders')).toEqual({ kind: 'screen', name: 'Orders' });
   });
 
   test('knows nothing it was not built with', () => {

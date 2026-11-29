@@ -9,6 +9,7 @@ import { WaterGuardSheet } from '../../components/hydration/WaterGuardSheet';
 import { StepGoalCard } from '../../components/fitness/StepGoalCard';
 import { WeeklyStepsChart } from '../../components/fitness/WeeklyStepsChart';
 import { StepTrackingPromptCard } from '../../components/steps/StepTrackingPromptCard';
+import { CampaignBanner } from '../../components/campaign/CampaignBanner';
 import { ReferralPromoCard } from '../../components/referral/ReferralPromoCard';
 import { WishlistGoalsCard } from '../../components/shop/WishlistGoalsCard';
 import { Screen } from '../../components/ui/Screen';
@@ -222,6 +223,9 @@ export const HomeScreen = () => {
             onPress={onOpenStepTracking}
           />
         ) : null}
+
+        {/* The operator's campaign for this member, when there is one (RULES M13). */}
+        <CampaignBanner placement="home" />
 
         <ReferralPromoCard
           card={referralCard}

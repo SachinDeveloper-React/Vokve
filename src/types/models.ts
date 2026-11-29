@@ -3508,6 +3508,91 @@ export const referralCardsSchema = z.object({
 });
 export type ReferralCards = z.infer<typeof referralCardsSchema>;
 
+// ─── Campaign banners (RULES M13) ──────────────────────────────────────────
+
+/** The three places a campaign banner can stand. */
+export const campaignPlacementSchema = z.enum(['home', 'shop', 'nutrition']);
+export type CampaignPlacement = z.infer<typeof campaignPlacementSchema>;
+
+/**
+ * One campaign banner for this member, words filled in by the server.
+ *
+ * Every field but the id is defaulted, so a banner the server grows a field
+ * for still parses here, and the accent is a token name for the app's own
+ * palette, as on the invite card. An unknown placement is dropped by the
+ * list's own parse rather than failing the whole answer.
+ */
+export const campaignBannerSchema = z.object({
+  id: z.string(),
+  placement: z.string(),
+  title: z.string().default(''),
+  message: z.string().default(''),
+  ctaLabel: z.string().default('Open'),
+  /** A tap link (`shop`, `nutrition`, `product:<id>`), opened like a notification's. */
+  link: z.string().nullable().default(null),
+  accent: z.string().default('brand'),
+  emoji: z.string().default('\u{1F381}'),
+  /** A coupon code to show while it is live. */
+  coupon: z.object({ code: z.string(), title: z.string() }).nullable().default(null),
+});
+export type CampaignBanner = z.infer<typeof campaignBannerSchema>;
+
+/** `GET /content/campaign-banners`: the newest live banner for each place, usually none. */
+export const campaignBannersSchema = z.object({
+  banners: z.array(campaignBannerSchema).default([]),
+});
+export type CampaignBanners = z.infer<typeof campaignBannersSchema>;
+
+// ─── App-open pop-ups (RULES M14) ──────────────────────────────────────────
+
+/**
+ * One window the app shows as it opens — an offer, a new product, a
+ * sponsor's ad — chosen, ordered and worded by the server for this member.
+ *
+ * Every field but the id is defaulted, so a pop-up the server grows a field
+ * for still parses; a layout or shape this build does not know is read as
+ * the nearest one it does (`resolveLaunchPopup`), never as an error.
+ */
+export const launchPopupSchema = z.object({
+  id: z.string(),
+  /** `image` — the picture is the ad; `card` — words, maybe a picture; `fullscreen` — the picture fills the screen. */
+  layout: z.string().default('image'),
+  imageUrl: z.string().nullable().default(null),
+  /** Width:height of the picture, so the window has its size before the picture loads. */
+  aspect: z.string().default('4:5'),
+  title: z.string().nullable().default(null),
+  message: z.string().nullable().default(null),
+  ctaLabel: z.string().nullable().default(null),
+  dismissLabel: z.string().nullable().default(null),
+  accent: z.string().default('brand'),
+  emoji: z.string().nullable().default(null),
+  /** "Sponsored" (with a name) for a paid ad; null for the app's own. */
+  sponsor: z.string().nullable().default(null),
+  /** A tap link (`shop`, `product:<id>`…) or an https address for the browser; null only closes. */
+  link: z.string().nullable().default(null),
+  coupon: z.object({ code: z.string(), title: z.string() }).nullable().default(null),
+  delaySeconds: z.number().default(1),
+  closeAfterSeconds: z.number().default(0),
+  backdropCloses: z.boolean().default(true),
+  allowNeverAgain: z.boolean().default(false),
+  /** Sent from the panel's "show it on this phone" — the member is a tester. */
+  test: z.boolean().default(false),
+});
+export type LaunchPopup = z.infer<typeof launchPopupSchema>;
+
+/** `GET /content/popups`: what to show as the app opens, usually nothing. */
+export const launchPopupsSchema = z.object({
+  mode: z.string().default('carousel'),
+  /** Seconds a carousel stays on one before moving on; 0 waits for a swipe. */
+  autoAdvanceSeconds: z.number().default(5),
+  /** How long away makes a return to the app an open; 0 is cold starts only. */
+  resumeAfterMinutes: z.number().default(30),
+  popups: z.array(launchPopupSchema).default([]),
+});
+export type LaunchPopups = z.infer<typeof launchPopupsSchema>;
+export type LaunchPopupTrigger = 'launch' | 'resume';
+export type LaunchPopupAction = 'view' | 'tap' | 'close' | 'never';
+
 // ─── Nutrition ─────────────────────────────────────────────────────────────
 
 /** What a set of food adds up to. */

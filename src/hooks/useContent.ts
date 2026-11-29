@@ -1,5 +1,8 @@
 import { contentApi } from '../services/api/endpoints';
+import { useCallback, useSyncExternalStore } from 'react';
 import type {
+  CampaignBanner,
+  CampaignPlacement,
   ContentTip,
   ContentTopic,
   ReferralCard,
@@ -33,4 +36,54 @@ export function useReferralCard(screen: ReferralScreen): ReferralCard | null {
     contentApi.referralCards(),
   );
   return data?.cards[screen] ?? null;
+}
+
+/**
+ * The banners closed on this device since it started, so a closed one goes
+ * at once — from every screen — rather than when the next read comes back
+ * without it. The server is told too, and never sends it again.
+ */
+const closedBanners = new Set<string>();
+const closedListeners = new Set<() => void>();
+const subscribeClosed = (listener: () => void) => {
+  closedListeners.add(listener);
+  return () => closedListeners.delete(listener);
+};
+let closedVersion = 0;
+
+/**
+ * This place's campaign banner (`GET /content/campaign-banners`, RULES M13),
+ * or null — the usual answer, which draws nothing.
+ *
+ * Read again each time a screen carrying one opens (the operator decides
+ * who gets one, and it can change within the hour), and the answer is the
+ * same for all three places, so one read serves them all. Like a tip, a
+ * banner is never worth a spinner or an error.
+ */
+export function useCampaignBanner(placement: CampaignPlacement): {
+  banner: CampaignBanner | null;
+  close: () => void;
+  tapped: () => void;
+} {
+  const { data, isStale } = useServerRead('campaign-banners', () => contentApi.campaignBanners());
+  useSyncExternalStore(subscribeClosed, () => closedVersion);
+  // Only an answer from this visit: a remembered one could be a campaign
+  // switched off since, or a banner closed on a day this device forgot.
+  const banner = isStale
+    ? null
+    : data?.banners.find(row => row.placement === placement && !closedBanners.has(row.id)) ?? null;
+  const id = banner?.id ?? null;
+
+  const close = useCallback(() => {
+    if (!id) return;
+    closedBanners.add(id);
+    closedVersion += 1;
+    closedListeners.forEach(listener => listener());
+    contentApi.campaignBannerAction(id, 'dismiss').catch(() => undefined);
+  }, [id]);
+  const tapped = useCallback(() => {
+    if (id) contentApi.campaignBannerAction(id, 'tap').catch(() => undefined);
+  }, [id]);
+
+  return { banner, close, tapped };
 }

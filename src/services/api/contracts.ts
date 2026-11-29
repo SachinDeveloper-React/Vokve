@@ -44,6 +44,10 @@ import type {
   ContentTip,
   ContentTopic,
   ReferralCards,
+  CampaignBanners,
+  LaunchPopupAction,
+  LaunchPopups,
+  LaunchPopupTrigger,
   DailyActivity,
   DeviceAttestationResult,
   DietPlanDay,
@@ -963,6 +967,14 @@ export interface ContentApi {
    * them saying the same thing.
    */
   referralCards(): Promise<ReferralCards>;
+  /** This member's campaign banners — one per place at most, usually none (RULES M13). */
+  campaignBanners(): Promise<CampaignBanners>;
+  /** The member tapped a banner's button or closed it; closed, it does not come back. */
+  campaignBannerAction(id: string, action: 'tap' | 'dismiss'): Promise<{ ok: boolean }>;
+  /** What to show as the app opens — a cold start or a return after a while away (RULES M14). */
+  popups(trigger: LaunchPopupTrigger): Promise<LaunchPopups>;
+  /** It was put on screen, tapped, closed, or turned down for good. */
+  popupAction(id: string, action: LaunchPopupAction): Promise<{ ok: boolean }>;
 }
 
 /** What `GET /foods/library` takes: a word to narrow by, and where the last page ended. */

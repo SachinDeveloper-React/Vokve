@@ -71,6 +71,7 @@ import { ConnectionErrorScreen } from '../screens/system/ConnectionErrorScreen';
 import { UpgradeRequiredScreen } from '../screens/system/UpgradeRequiredScreen';
 import { MaintenanceScreen } from '../screens/system/MaintenanceScreen';
 import { UpdateSheet } from '../components/system/UpdateSheet';
+import { LaunchPopupHost } from '../components/popup/LaunchPopupHost';
 import { MaintenanceStrip } from '../components/feedback/MaintenanceStrip';
 import {
   useAppStatusStore,
@@ -269,6 +270,15 @@ export const RootNavigator = () => {
 
   const inApp = isSignedIn && !needsOnboarding && !needsPermissions;
 
+  // The app-open pop-up (RULES M14): only for a real session inside the
+  // app, never over the update prompt or the contact check that opens first.
+  const popupsEnabled =
+    status === 'authenticated' &&
+    inApp &&
+    isNavReady &&
+    softUpdate === null &&
+    !pendingContact;
+
   // Once, per challenge: the moment the sign-up code passes, the server
   // hands back the challenge for the other contact, and the verify screen
   // is pushed over Main as soon as Main is there — after the profile and
@@ -338,6 +348,8 @@ export const RootNavigator = () => {
         >
           {/* The knock sits over whatever is on screen; the wall replaces it. */}
           <UpdateSheet update={softUpdate} onDismiss={dismissUpdate} />
+          {/* And the app-open pop-up, over Home as the app opens. */}
+          <LaunchPopupHost navigationRef={navigationRef} enabled={popupsEnabled} />
           {/*
         Inside the app, every screen draws the tab bar for itself: these are
         root-stack routes rather than pages inside a tab, so that a tab always
