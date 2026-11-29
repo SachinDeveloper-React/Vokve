@@ -16,7 +16,7 @@ const LOCAL_API_HOST = '192.168.0.112'
 export const config = {
   apiBaseUrl: __DEV__
     ? `http://${LOCAL_API_HOST}:3000/v1`
-    : 'https://vokve.com/v1',
+    : 'https://api.vokve.com/v1',
   /**
    * The Google OAuth client ids, where this build needs to name them
    * (RULES O12).
