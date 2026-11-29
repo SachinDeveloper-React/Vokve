@@ -233,14 +233,24 @@
       <!--
         The status-bar glyph for a push FCM shows by itself (one that
         arrives while the app is not running). Without it Android draws the
-        launcher icon, which a status bar turns into a white square. Its
-        tint is `messaging_android_notification_color` in firebase.json:
-        @react-native-firebase/messaging declares that meta-data itself, so
-        declaring it here too would be a manifest-merge conflict.
+        launcher icon, which a status bar turns into a white square.
       -->
       <meta-data
         android:name="com.google.firebase.messaging.default_notification_icon"
         android:resource="@drawable/ic_notification" />
+
+      <!--
+        Its tint. Set here, replacing the one @react-native-firebase/messaging
+        declares, and not through `messaging_android_notification_color` in
+        firebase.json: that writes `@color/notification_accent` into the
+        library's own manifest, where the app's colours are out of sight, and
+        every release build then fails in the library's verifyReleaseResources
+        ("resource color/notification_accent not found").
+      -->
+      <meta-data
+        android:name="com.google.firebase.messaging.default_notification_color"
+        android:resource="@color/notification_accent"
+        tools:replace="android:resource" />
 
       <!--
         Health Connect's "why does this app want health data?" link - the
