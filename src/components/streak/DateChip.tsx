@@ -2,13 +2,40 @@ import React, { memo } from 'react';
 import { StyleSheet } from 'react-native';
 import { CalendarCheck, ChevronDown } from 'lucide-react-native';
 import { radius } from '../../theme';
-import { formatLongDate, todayIso, type IsoDate } from '../../utils/date';
+import {
+  formatLongDate,
+  formatShortDate,
+  todayIso,
+  type IsoDate,
+} from '../../utils/date';
 import { HStack } from '../layout/Stack';
 import { Icon } from '../media/Icon';
 import { AppText } from '../ui/AppText';
 import { Pressable } from '../form/Pressable';
 
 export type DateChipSize = 'md' | 'sm';
+
+/**
+ * How much of the date is written, longest first. `full` is the design's
+ * "Today, 26 November 2025"; `short` abbreviates the month ("26 Nov 2025");
+ * `brief` also leaves off the year when it is this year's ("Today, 26 Nov").
+ * A row that cannot fit the full form steps down this list rather than
+ * pushing its filter off the screen (see `DateFilterRow`).
+ */
+export const DATE_CHIP_FITS = ['full', 'short', 'brief'] as const;
+export type DateChipFit = (typeof DATE_CHIP_FITS)[number];
+
+/** What the chip writes for a day at a given fit. */
+export function dateChipLabel(
+  date: IsoDate,
+  fit: DateChipFit = 'full',
+  today: IsoDate = todayIso(),
+): string {
+  const prefix = date === today ? 'Today, ' : '';
+  if (fit === 'full') return `${prefix}${formatLongDate(date)}`;
+  const thisYear = date.slice(0, 4) === today.slice(0, 4);
+  return `${prefix}${formatShortDate(date, fit === 'short' || !thisYear)}`;
+}
 
 interface Props {
   /** The day shown. Defaults to today. */
@@ -18,6 +45,8 @@ interface Props {
    * `md` leads a screen on its own and is sized to be the first thing read.
    */
   size?: DateChipSize;
+  /** How much of the date is written. The screen reader always hears it whole. */
+  fit?: DateChipFit;
   /** Opens whatever changes the day — a calendar, or a jump back to today. */
   onPress: () => void;
   /** What the chip does, for the screen reader. */
@@ -39,11 +68,12 @@ export const DateChip = memo(
   ({
     date = todayIso(),
     size = 'md',
+    fit = 'full',
     onPress,
     accessibilityHint = 'Show this month',
   }: Props) => {
-    const isToday = date === todayIso();
-    const label = `${isToday ? 'Today, ' : ''}${formatLongDate(date)}`;
+    const label = dateChipLabel(date, fit);
+    const spoken = dateChipLabel(date, 'full');
     const small = size === 'sm';
 
     return (
@@ -52,7 +82,7 @@ export const DateChip = memo(
         feedback="opacity"
         visualSize={small ? 32 : 44}
         accessibilityRole="button"
-        accessibilityLabel={`${label}. ${accessibilityHint}`}
+        accessibilityLabel={`${spoken}. ${accessibilityHint}`}
       >
         <HStack
           align="center"

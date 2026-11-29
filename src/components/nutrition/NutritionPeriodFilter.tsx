@@ -5,7 +5,7 @@ import type { IsoDate } from '../../utils/date';
 import { HStack } from '../layout/Stack';
 import { AppText } from '../ui/AppText';
 import { Pressable } from '../form/Pressable';
-import { DateChip } from '../streak/DateChip';
+import { DateFilterRow } from '../streak/DateFilterRow';
 
 /** The period the day's figures are read against. */
 export type NutritionPeriod = 'day' | 'week' | 'month';
@@ -78,14 +78,11 @@ export const NutritionPeriodFilter = memo(
     const { colors } = useTheme();
 
     return (
-      <HStack align="center" justify="between" gap="sm">
-        <DateChip
-          date={date}
-          size="sm"
-          onPress={onPressDate}
-          accessibilityHint="Change the day"
-        />
-
+      <DateFilterRow
+        date={date}
+        onPressDate={onPressDate}
+        accessibilityHint="Change the day"
+      >
         <HStack
           align="center"
           gap="xxs"
@@ -102,7 +99,7 @@ export const NutritionPeriodFilter = memo(
             />
           ))}
         </HStack>
-      </HStack>
+      </DateFilterRow>
     );
   },
 );

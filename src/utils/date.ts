@@ -51,6 +51,16 @@ export function formatLongDate(iso: IsoDate): string {
   return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/**
+ * "26 May 2025", or "26 May" once the year is left off — the short-month
+ * form, for a label that has to share a narrow row.
+ */
+export function formatShortDate(iso: IsoDate, withYear = true): string {
+  const date = fromIsoDate(iso);
+  const day = `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}`;
+  return withYear ? `${day} ${date.getFullYear()}` : day;
+}
+
 /** "May 2025" — a calendar's heading. */
 export function formatMonthYear(year: number, month: number): string {
   return `${MONTHS[month]} ${year}`;

@@ -1,7 +1,6 @@
 import React, { memo } from 'react';
 import type { IsoDate } from '../../utils/date';
-import { HStack } from '../layout/Stack';
-import { DateChip } from '../streak/DateChip';
+import { DateFilterRow } from '../streak/DateFilterRow';
 import { ChipTrack, type Chip } from './ChipTrack';
 
 /** The period the overview chart is drawn over. */
@@ -33,16 +32,13 @@ interface Props {
  */
 export const AnalyticsRangeFilter = memo(
   ({ date, value, onChange, onPressDate }: Props) => (
-    <HStack align="center" justify="between" gap="sm">
-      <DateChip
-        date={date}
-        size="sm"
-        onPress={onPressDate}
-        accessibilityHint="Change the day"
-      />
-
+    <DateFilterRow
+      date={date}
+      onPressDate={onPressDate}
+      accessibilityHint="Change the day"
+    >
       <ChipTrack chips={RANGES} value={value} onChange={onChange} />
-    </HStack>
+    </DateFilterRow>
   ),
 );
 
