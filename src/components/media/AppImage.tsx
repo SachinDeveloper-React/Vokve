@@ -12,9 +12,14 @@ import { mediaUri } from '../../services/api/mediaUri';
 import { radius as radiusTokens, useTheme } from '../../theme';
 import type { RadiusToken } from '../layout/Box';
 
-interface Props extends Omit<ImageProps, 'source' | 'style'> {
+interface Props extends Omit<ImageProps, 'source' | 'style' | 'width' | 'height'> {
   uri: string | null | undefined;
-  width: number;
+  /**
+   * A number, or a percentage of a parent that already has its size — a
+   * grid column, where the column decides the width. Either way the frame
+   * is reserved before the image decodes.
+   */
+  width: number | `${number}%`;
   height: number;
   radius?: RadiusToken;
   /** Rendered when there is no uri, or when loading fails. */

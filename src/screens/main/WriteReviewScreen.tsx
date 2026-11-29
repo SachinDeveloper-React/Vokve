@@ -9,6 +9,7 @@ import { Input } from '../../components/form/Input';
 import { TextArea } from '../../components/form/TextArea';
 import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { HStack, VStack } from '../../components/layout/Stack';
+import { AppImage } from '../../components/media/AppImage';
 import { Emoji } from '../../components/media/Emoji';
 import { RatingPicker } from '../../components/shop/RatingStars';
 import { AppText } from '../../components/ui/AppText';
@@ -171,9 +172,18 @@ export const WriteReviewScreen = () => {
         {item ? (
           <Card radius="xl" padding="base">
             <HStack align="center" gap="md">
-              <Emoji size={moderateScale(32)} label={item.title}>
-                {item.emoji}
-              </Emoji>
+              <AppImage
+                uri={item.images[0]}
+                width={moderateScale(48)}
+                height={moderateScale(48)}
+                radius="md"
+                resizeMode="cover"
+                fallback={
+                  <Emoji size={moderateScale(32)} label={item.title}>
+                    {item.emoji}
+                  </Emoji>
+                }
+              />
               <VStack flex={1} gap="xxs">
                 <AppText variant="bodyStrong">{item.title}</AppText>
                 <AppText variant="micro" color="textTertiary">

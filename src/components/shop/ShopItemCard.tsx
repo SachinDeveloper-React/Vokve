@@ -9,6 +9,7 @@ import { itemCoinGoal, itemGoalStatus } from '../../utils/coinGoal';
 import { Box } from '../layout/Box';
 import { HStack, VStack } from '../layout/Stack';
 import { ZStack } from '../layout/ZStack';
+import { AppImage } from '../media/AppImage';
 import { Emoji } from '../media/Emoji';
 import { Icon } from '../media/Icon';
 import { AppText } from '../ui/AppText';
@@ -30,6 +31,10 @@ import { useAddToCart } from './useAddToCart';
  * which is what tells a user the row scrolls.
  */
 export const SHOP_ITEM_CARD_WIDTH = moderateScale(156);
+
+/** The art well: the card's width inside its padding, and a fixed height so every card in a row lines up. */
+const ART_WIDTH = SHOP_ITEM_CARD_WIDTH - spacing.md * 2;
+const ART_HEIGHT = moderateScale(96);
 
 interface Props {
   item: ShopItem;
@@ -107,15 +112,32 @@ export const ShopItemCard = memo(({ item, onPress, fill = false, showGoal = fals
           accessibilityLabel={`${item.title}, view details`}
         >
           <ZStack anchor="bottomLeft" style={!item.inStock && styles.soldOut}>
-            <Box
-              bg="muted"
-              radius="lg"
-              style={fill ? styles.artFill : styles.art}
-            >
-              <Emoji size="xl" label={item.title}>
-                {item.emoji}
-              </Emoji>
-            </Box>
+            {item.images.length > 0 ? (
+              // The cover photo, the same one the item's page opens on. The
+              // emoji stays as the fallback for a photo that fails to load.
+              <AppImage
+                uri={item.images[0]}
+                width={fill ? '100%' : ART_WIDTH}
+                height={ART_HEIGHT}
+                radius="lg"
+                resizeMode="cover"
+                fallback={
+                  <Emoji size="xl" label={item.title}>
+                    {item.emoji}
+                  </Emoji>
+                }
+              />
+            ) : (
+              <Box
+                bg="muted"
+                radius="lg"
+                style={fill ? styles.artFill : styles.art}
+              >
+                <Emoji size="xl" label={item.title}>
+                  {item.emoji}
+                </Emoji>
+              </Box>
+            )}
 
             {item.badge ? (
               <Box p="sm">
@@ -207,14 +229,14 @@ const styles = StyleSheet.create({
   card: { width: SHOP_ITEM_CARD_WIDTH },
   fill: { flex: 1 },
   art: {
-    width: SHOP_ITEM_CARD_WIDTH - spacing.md * 2,
-    height: moderateScale(96),
+    width: ART_WIDTH,
+    height: ART_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   artFill: {
     alignSelf: 'stretch',
-    height: moderateScale(96),
+    height: ART_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
