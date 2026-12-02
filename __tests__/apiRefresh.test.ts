@@ -107,10 +107,36 @@ test('a refreshed session replays the request with the new token', async () => {
   expect(expired).not.toHaveBeenCalled();
 });
 
+/** The server's own refusal: it always says why, in its error body. */
+const serverRefusal = (status: number) => {
+  const config = { headers: {} } as InternalAxiosRequestConfig;
+  return new AxiosError('Refused', String(status), config, {}, {
+    status,
+    statusText: '',
+    data: { error: { code: 'UNAUTHORIZED', message: 'Please sign in again.', details: null } },
+    headers: {},
+    config,
+  });
+};
+
+/** A page from something in front of the server — a firewall, a proxy, a portal. */
+const pageRefusal = (status: number) => {
+  const config = { headers: {} } as InternalAxiosRequestConfig;
+  return new AxiosError('Refused', String(status), config, {}, {
+    status,
+    statusText: '',
+    data: '<html>Access denied</html>',
+    headers: {},
+    config,
+  });
+};
+
+const timeout = () =>
+  new AxiosError('timeout', 'ECONNABORTED', { headers: {} } as InternalAxiosRequestConfig);
+
 test('a refresh the server refuses ends the session', async () => {
   answers = [{ status: 401 }];
-  const config = { headers: {} } as InternalAxiosRequestConfig;
-  refreshAnswers(() => Promise.reject(refused(401, config)));
+  refreshAnswers(() => Promise.reject(serverRefusal(401)));
 
   await expect(apiClient.get('/me')).rejects.toBeInstanceOf(ApiError);
 
@@ -172,4 +198,74 @@ test('the refresh names the device, so the server can hold the token to it (RULE
     expect.objectContaining({ headers: expect.objectContaining({ 'X-Vokve-Device-Id': 'dev_1' }) }),
   );
   setRequestHeadersProvider(() => ({}));
+});
+
+test('a refresh that timed out hands the caller the timeout, not the 401', async () => {
+  // The launch reads a 401 as the server ending the session
+  // (`authStore.hydrate`), so handing it on signed members out for a
+  // connection that dropped between the first request and the refresh.
+  answers = [{ status: 401 }];
+  refreshAnswers(() => Promise.reject(timeout()));
+
+  const failure = await apiClient.get('/devices/register').catch(error => error);
+
+  expect(failure).toBeInstanceOf(ApiError);
+  expect(failure.kind).toBe('timeout');
+  expect(mockSecureStorage.clearTokens).not.toHaveBeenCalled();
+  expect(expired).not.toHaveBeenCalled();
+});
+
+test('a refresh whose answer was lost is asked again at once, inside the server\'s grace', async () => {
+  answers = [{ status: 401 }, { status: 200, data: { ok: true } }];
+  const post = jest
+    .spyOn(axios, 'post')
+    .mockImplementationOnce((() => Promise.reject(timeout())) as never)
+    .mockImplementationOnce((() => Promise.resolve({ data: FRESH })) as never);
+
+  const response = await apiClient.get('/me');
+
+  expect(response.data).toEqual({ ok: true });
+  expect(post).toHaveBeenCalledTimes(2);
+  // The same token both times: the server honours it for 30 s after it
+  // rotated it, and only then reads it as stolen.
+  expect(post.mock.calls[1][1]).toEqual({ refreshToken: 'r' });
+  expect(sent[1].headers.Authorization).toBe('Bearer new');
+  expect(expired).not.toHaveBeenCalled();
+});
+
+test('a refusal is not asked again', async () => {
+  answers = [{ status: 401 }];
+  const post = refreshAnswers(() => Promise.reject(serverRefusal(401)));
+
+  await expect(apiClient.get('/me')).rejects.toBeInstanceOf(ApiError);
+
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+test.each([401, 403, 404])(
+  'a %i page from something in front of the server keeps the session',
+  async status => {
+    answers = [{ status: 401 }];
+    refreshAnswers(() => Promise.reject(pageRefusal(status)));
+
+    await expect(apiClient.get('/me')).rejects.toBeInstanceOf(ApiError);
+
+    expect(mockSecureStorage.clearTokens).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
+  },
+);
+
+test('several requests that expire together share one refresh', async () => {
+  answers = [{ status: 401 }, { status: 401 }, { status: 401 }];
+  let answer: (value: unknown) => void = () => {};
+  const post = refreshAnswers(() => new Promise(resolve => { answer = resolve; }));
+
+  const all = Promise.all([apiClient.get('/a'), apiClient.get('/b'), apiClient.get('/c')]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  answer({ data: FRESH });
+  await all;
+
+  // One rotation: a second would retire the token the first just issued.
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(expired).not.toHaveBeenCalled();
 });

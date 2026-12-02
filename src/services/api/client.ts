@@ -121,8 +121,24 @@ apiClient.interceptors.request.use(async requestConfig => {
  * somebody out for that is the same mistake as sending them to a connection
  * screen with a day's steps on their phone (see `authStore`): the session is
  * intact, and the next request that reaches the server will refresh it.
+ * `failure` is what went wrong with the asking, and it is what the caller
+ * gets instead of the 401 (see the response interceptor).
  */
-type Refreshed = { tokens: AuthTokens } | { tokens: null; refused: boolean };
+type Refreshed =
+  | { tokens: AuthTokens }
+  | { tokens: null; refused: true }
+  | { tokens: null; refused: false; failure: ApiError };
+
+/**
+ * A refresh that failed on the way is worth asking again straight away: the
+ * server may already have rotated the token and the answer been lost, and it
+ * honours the old token for 30 s after that (RULES Z1). Asked again a
+ * minute later, the same token reads as stolen and every session on this
+ * phone is revoked.
+ */
+function isWorthRetrying(failure: ApiError): boolean {
+  return failure.isRetryable || failure.kind === 'server';
+}
 
 /**
  * A single in-flight refresh shared by every request that got a 401. Without
@@ -137,6 +153,21 @@ async function refreshTokens(): Promise<Refreshed> {
     return { tokens: null, refused: true };
   }
 
+  for (let attempt = 0; ; attempt += 1) {
+    const outcome = await askForRefresh(current.refreshToken);
+    if (
+      outcome.tokens !== null ||
+      outcome.refused ||
+      attempt >= config.maxRetries ||
+      !isWorthRetrying(outcome.failure)
+    ) {
+      return outcome;
+    }
+    await delay(config.retryBaseDelayMs * 2 ** attempt);
+  }
+}
+
+async function askForRefresh(refreshToken: string): Promise<Refreshed> {
   try {
     // A bare axios call, not `apiClient` — going through the instance would
     // re-enter these interceptors and recurse on failure.
@@ -145,7 +176,7 @@ async function refreshTokens(): Promise<Refreshed> {
     // refresh that names no device is refused once the token is bound.
     const response = await axios.post(
       `${config.apiBaseUrl}/auth/refresh`,
-      { refreshToken: current.refreshToken },
+      { refreshToken },
       { timeout: config.requestTimeoutMs, headers: requestHeadersProvider() },
     );
 
@@ -154,7 +185,14 @@ async function refreshTokens(): Promise<Refreshed> {
       // Something answered, but not the server: a portal's sign-in page, a
       // proxy's error body. Nothing was refused.
       logger.error('api', 'Refresh response did not match schema');
-      return { tokens: null, refused: false };
+      return {
+        tokens: null,
+        refused: false,
+        failure: new ApiError(
+          'network',
+          'No connection. Check your internet and try again.',
+        ),
+      };
     }
 
     await secureStorage.saveTokens(parsed.data);
@@ -162,11 +200,18 @@ async function refreshTokens(): Promise<Refreshed> {
   } catch (error) {
     const failure = toApiError(error);
     logger.warn('api', 'Token refresh failed', failure);
+    // Only the server's own refusal ends a session, and the server always
+    // says it in its error body — which is where `code` comes from. A 401,
+    // 403 or 404 page from a proxy, a firewall or a captive portal carries
+    // none, and is the network failing, not the session.
     const refused =
-      failure.kind === 'unauthorized' ||
-      failure.kind === 'forbidden' ||
-      failure.kind === 'not_found';
-    return { tokens: null, refused };
+      failure.code !== null &&
+      (failure.kind === 'unauthorized' ||
+        failure.kind === 'forbidden' ||
+        failure.kind === 'not_found');
+    return refused
+      ? { tokens: null, refused: true }
+      : { tokens: null, refused: false, failure };
   }
 }
 
@@ -233,14 +278,20 @@ apiClient.interceptors.response.use(
       refreshPromise = null;
 
       if (refreshed.tokens === null) {
-        // Only a refusal ends the session. A refresh that never reached the
-        // server leaves it alone: the caller gets its error, the screens keep
-        // the figures they are showing, and the next request tries again.
+        // Only a refusal ends the session.
         if (refreshed.refused) {
           await secureStorage.clearTokens();
           onSessionExpired?.();
+          throw apiError;
         }
-        throw apiError;
+        // A refresh that never reached the server leaves it alone: the
+        // screens keep the figures they are showing, and the next request
+        // tries again. The caller gets the refresh's own failure — no
+        // connection, a timeout, a 5xx — and not the 401, because a 401 is
+        // the server ending the session: the launch reads it that way
+        // (`authStore.hydrate`) and signed members out for a dropped
+        // connection between the first request and the refresh.
+        throw refreshed.failure;
       }
 
       original._isRetryAfterRefresh = true;

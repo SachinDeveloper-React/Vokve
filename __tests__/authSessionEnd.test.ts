@@ -196,6 +196,24 @@ describe('every ending stops the counter', () => {
     expect(mockSecureStorage.clearTokens).not.toHaveBeenCalled();
   });
 
+  test('a 403 page from a firewall in front of the server is not the server refusing', async () => {
+    // No `code`: the server always says why in its body, a proxy does not.
+    mockUserApi.me.mockRejectedValue(new ApiError('forbidden', 'You do not have access to this.', 403));
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState().status).toBe('unreachable');
+    expect(mockStopSteps).not.toHaveBeenCalled();
+    expect(mockSecureStorage.clearTokens).not.toHaveBeenCalled();
+  });
+
+  test('the server refusing the device at launch still ends it', async () => {
+    mockDeviceApi.register.mockRejectedValue(
+      new ApiError('forbidden', 'You can use VOKVE on up to 3 devices.', 403, null, 'TOO_MANY_DEVICES'),
+    );
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState().status).toBe('signed_out');
+    expect(mockSecureStorage.clearTokens).toHaveBeenCalled();
+  });
+
   test('a session nothing refused is left alone — a train tunnel is not a sign-out', async () => {
     mockUserApi.me.mockRejectedValue(new ApiError('network', 'No connection.'));
     await useAuthStore.getState().hydrate();

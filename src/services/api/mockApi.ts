@@ -520,7 +520,7 @@ export const mockAuthApi: AuthApi = {
   async sendEmailOtp() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     const emailId = nextId('ver');
     const pending: PendingSignUp = {
@@ -542,7 +542,7 @@ export const mockAuthApi: AuthApi = {
   async stepUp() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     const id = nextId('ver');
     const pending: PendingSignUp = {
@@ -692,7 +692,7 @@ export const mockUserApi: UserApi = {
     if (!currentUser) {
       // The same 401 the real API returns for a dead token, so the store's
       // session-restore path is exercised rather than bypassed.
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     return currentUser;
   },
@@ -701,7 +701,7 @@ export const mockUserApi: UserApi = {
     await delay();
 
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     const weightBefore = currentUser.weightKg;
     currentUser = userSchema.parse({ ...currentUser, ...patch });
@@ -730,7 +730,7 @@ export const mockUserApi: UserApi = {
     await delay();
 
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
 
     currentUser = userSchema.parse({
@@ -748,7 +748,7 @@ export const mockUserApi: UserApi = {
   async uploadAvatar({ data, contentType }) {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     // The mock keeps the bytes as a data URL, which is what a real server's
     // media URL stands in for: the `Avatar` renders either without caring.
@@ -762,7 +762,7 @@ export const mockUserApi: UserApi = {
   async removeAvatar() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
     currentUser = { ...currentUser, avatarUrl: null };
     return currentUser;
@@ -3622,7 +3622,7 @@ export const mockActivityApi: ActivityApi = {
   async ingest(payload) {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     }
 
     const seen = mockIngested.get(payload.snapshot.payloadSha256);
@@ -4539,7 +4539,7 @@ export const mockShopApi: ShopApi = {
   async writeReview(itemId, input) {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     if (!shopItems.some(entry => entry.id === itemId))
       throw notFound('That item');
     if (input.body.trim().length < 10) {
@@ -4979,7 +4979,7 @@ export const mockCheckoutApi: CheckoutApi = {
   async place(payload) {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     const address = mockAddresses.find(entry => entry.id === payload.addressId);
     if (!address) {
       throw new ApiError(
@@ -5696,7 +5696,7 @@ function contactChallenge(
   purpose: 'change_email' | 'change_phone',
 ): VerificationChallenge {
   if (!currentUser)
-    throw new ApiError('unauthorized', 'Your session has expired.', 401);
+    throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
   const id = nextId('ver');
   const pending: PendingSignUp = {
     payload: {
@@ -5938,7 +5938,7 @@ export const mockAccountApi: AccountApi = {
   async profile() {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401);
+      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
     return mockProfile();
   },
   async privacy() {

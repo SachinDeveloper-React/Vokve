@@ -348,10 +348,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // and throwing the tokens away would sign a user out for being on a
       // train. That case keeps the session and shows what the phone already
       // has (below), or a retry screen when there is nothing to show.
+      // And it is the server's "no" only when its error body says so (the
+      // `code`): a 403 or 404 page from a proxy or a firewall in front of it
+      // is the network, not a verdict on the session.
       const rejected =
-        apiError.kind === 'unauthorized' ||
-        apiError.kind === 'forbidden' ||
-        apiError.kind === 'not_found';
+        apiError.code !== null &&
+        (apiError.kind === 'unauthorized' ||
+          apiError.kind === 'forbidden' ||
+          apiError.kind === 'not_found');
       if (rejected) {
         // The same ending as the button: tokens gone, counting stopped,
         // caches emptied. Before this it only cleared the tokens, which left
