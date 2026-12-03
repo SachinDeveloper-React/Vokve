@@ -20,7 +20,7 @@ import { useStreakStore } from '../src/stores/streakStore';
 import { ThemeProvider } from '../src/theme';
 import { textOf } from './helpers/text';
 import { waterDay } from './helpers/hydration';
-import { addDays, todayIso } from '../src/utils/date';
+import { addDays, formatWeekdayShort, todayIso } from '../src/utils/date';
 
 const mockNavigate = jest.fn();
 
@@ -363,6 +363,15 @@ describe('HomeScreen', () => {
     press(await render(), 'Start counting your steps');
 
     expect(mockNavigate).toHaveBeenCalledWith('StepTracking');
+  });
+
+  test('a day pressed in the 7-day chart opens Analysis on that day', async () => {
+    useStepsStore.setState({ supported: true, trackingState: 'running' });
+    const yesterday = addDays(todayIso(), -1);
+
+    press(await render(), `${formatWeekdayShort(yesterday)}, `);
+
+    expect(mockNavigate).toHaveBeenCalledWith('Analytics', { date: yesterday });
   });
 
   test('a Redmi that has not been sent to Autostart yet is asked from the dashboard', async () => {

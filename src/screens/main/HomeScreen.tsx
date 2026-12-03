@@ -113,7 +113,11 @@ export const HomeScreen = () => {
     const end = todayIso();
     return Array.from({ length: 7 }, (_, index) => {
       const date = addDays(end, index - 6);
-      return { day: formatWeekdayShort(date), steps: byDate.get(date) ?? 0 };
+      return {
+        day: formatWeekdayShort(date),
+        steps: byDate.get(date) ?? 0,
+        date,
+      };
     });
   }, [serverWeek]);
 
@@ -157,6 +161,12 @@ export const HomeScreen = () => {
 
   const onOpenAnalytics = useCallback(
     () => navigation.navigate('Analytics'),
+    [navigation],
+  );
+
+  /** A day pressed in the 7-day chart: Analysis, opened on that day. */
+  const onOpenAnalyticsDay = useCallback(
+    (date: string) => navigation.navigate('Analytics', { date }),
     [navigation],
   );
 
@@ -256,7 +266,11 @@ export const HomeScreen = () => {
           onPressViewAll={onOpenWishlist}
         />
 
-        <WeeklyStepsChart data={week} goal={stepGoal} />
+        <WeeklyStepsChart
+          data={week}
+          goal={stepGoal}
+          onPressDay={onOpenAnalyticsDay}
+        />
 
         <ReferralPromoCard
           card={referralCard}

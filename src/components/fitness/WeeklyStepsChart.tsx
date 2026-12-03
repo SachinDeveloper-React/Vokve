@@ -11,11 +11,18 @@ export interface DaySteps {
   /** Short weekday label, already localised by the caller. */
   day: string;
   steps: number;
+  /** The day itself, `YYYY-MM-DD` — needed only where the bars can be pressed. */
+  date?: string;
 }
 
 interface Props {
   data: DaySteps[];
   goal: number;
+  /**
+   * A bar pressed, with its `date`. Leave it out and the bars are plain
+   * text, as they were; a day without a `date` is never pressable.
+   */
+  onPressDay?: (date: string) => void;
 }
 
 /**
@@ -35,7 +42,7 @@ const SCALE_STEPS = 4;
  *
  * A single series needs no legend: the card's title names it.
  */
-export const WeeklyStepsChart = memo(({ data, goal }: Props) => {
+export const WeeklyStepsChart = memo(({ data, goal, onPressDay }: Props) => {
   const axisMax = useMemo(() => {
     const peak = Math.max(goal, ...data.map(d => d.steps), 1);
     // Round the top of the scale up to a whole step, so the tallest bar always
@@ -65,15 +72,21 @@ export const WeeklyStepsChart = memo(({ data, goal }: Props) => {
 
         <HStack align="end">
           <StepAxis max={axisMax} ticks={SCALE_STEPS} />
-          {data.map(entry => (
-            <StepBarColumn
-              key={entry.day}
-              day={entry.day}
-              steps={entry.steps}
-              goal={goal}
-              axisMax={axisMax}
-            />
-          ))}
+          {data.map(entry => {
+            const { date } = entry;
+            return (
+              <StepBarColumn
+                key={date ?? entry.day}
+                day={entry.day}
+                steps={entry.steps}
+                goal={goal}
+                axisMax={axisMax}
+                onPress={
+                  onPressDay && date ? () => onPressDay(date) : undefined
+                }
+              />
+            );
+          })}
         </HStack>
       </VStack>
     </Card>

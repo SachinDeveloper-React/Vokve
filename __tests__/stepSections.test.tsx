@@ -206,6 +206,33 @@ describe('WeeklyStepsChart', () => {
     expect(fractional).toBeGreaterThan(big);
   });
 
+  test('a bar with a date opens that day when the chart is given somewhere to go', async () => {
+    const onPressDay = jest.fn();
+    const dated = week.map((d, i) => ({ ...d, date: `2026-11-${23 + i}` }));
+    const tree = await render(
+      <WeeklyStepsChart data={dated} goal={10000} onPressDay={onPressDay} />,
+    );
+
+    const wednesday = tree.root.find(
+      n =>
+        n.props?.accessibilityRole === 'button' &&
+        n.props?.accessibilityLabel === 'Wed, 10,245 steps, 102 percent of goal' &&
+        typeof n.props.onPress === 'function',
+    );
+    await ReactTestRenderer.act(() => wednesday.props.onPress());
+
+    expect(onPressDay).toHaveBeenCalledWith('2026-11-25');
+  });
+
+  test('without somewhere to go the bars are not buttons', async () => {
+    const tree = await render(<WeeklyStepsChart data={week} goal={10000} />);
+
+    const buttons = tree.root.findAll(
+      n => n.props?.accessibilityRole === 'button',
+    );
+    expect(buttons).toHaveLength(0);
+  });
+
   test('the scale is left to the bars to speak, so a reader does not read the week twice', async () => {
     const tree = await render(<WeeklyStepsChart data={week} goal={10000} />);
 

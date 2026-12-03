@@ -34,6 +34,8 @@ import {
 
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
+/** What the screen was opened with — a day from the dashboard's chart, or nothing. */
+let mockRouteParams: { date?: string } | undefined;
 
 // Only `useNavigation` is replaced: the theme layer imports `DefaultTheme`
 // from this same module, and a blanket mock takes that down with it.
@@ -44,6 +46,7 @@ jest.mock('@react-navigation/native', () => ({
     goBack: mockGoBack,
     canGoBack: () => true,
   }),
+  useRoute: () => ({ key: 'Analytics', name: 'Analytics', params: mockRouteParams }),
 }));
 
 const mockActivityApi = {
@@ -173,6 +176,7 @@ let mounted: ReactTestRenderer.ReactTestRenderer | null = null;
 beforeEach(() => {
   mockNavigate.mockClear();
   mockGoBack.mockClear();
+  mockRouteParams = undefined;
   // Each test asks afresh: the screen otherwise paints the last answer.
   clearServerReads();
   useSettingsStore.setState({ dailyStepGoal: 10_000 });
@@ -517,6 +521,38 @@ describe('AnalyticsScreen', () => {
     useStepsStore.setState({ serverWeek: [day(today, 6245)] });
 
     expect(allText(await render())).toContain('3,755 steps to go today');
+  });
+
+  test('a day pressed on the dashboard opens the screen on that day', async () => {
+    // Earlier tests' reads are still on the mock.
+    mockActivityApi.day.mockClear();
+    const twoDaysAgo = addDays(today, -2);
+    mockRouteParams = { date: twoDaysAgo };
+
+    const text = allText(await render());
+
+    expect(mockActivityApi.day).toHaveBeenCalledWith(twoDaysAgo);
+    expect(mockActivityApi.day).toHaveBeenCalledWith(addDays(today, -3));
+    expect(mockActivityApi.day).not.toHaveBeenCalledWith(today);
+    expect(text).toContain(`${formatLongDate(twoDaysAgo)}, hour by hour`);
+    expect(text).toContain('the day before');
+  });
+
+  test('a day that has not happened yet opens on today', async () => {
+    // Earlier tests' reads are still on the mock.
+    mockActivityApi.day.mockClear();
+    mockRouteParams = { date: addDays(today, 3) };
+    await render();
+    expect(mockActivityApi.day).toHaveBeenCalledWith(today);
+    expect(mockActivityApi.day).not.toHaveBeenCalledWith(addDays(today, 3));
+  });
+
+  test('a date that is not a day opens on today', async () => {
+    // Earlier tests' reads are still on the mock.
+    mockActivityApi.day.mockClear();
+    mockRouteParams = { date: 'not-a-date' };
+    await render();
+    expect(mockActivityApi.day).toHaveBeenCalledWith(today);
   });
 
   test('the date opens a calendar', async () => {

@@ -1,6 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { ActivityCalendarCard } from '../../components/analytics/ActivityCalendarCard';
 import { AnalyticsCheerCard } from '../../components/analytics/AnalyticsCheerCard';
 import { AnalyticsHeader } from '../../components/analytics/AnalyticsHeader';
@@ -37,6 +37,7 @@ import { useTodaySteps, verifiedActivityOf } from '../../stores/stepsStore';
 import { useStreakStore, useStreakSummary } from '../../stores/streakStore';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import type { ActivityRangePoint } from '../../types/models';
+import type { RootStackScreenProps } from '../../types/navigation';
 import {
   addDays,
   formatDateRange,
@@ -57,6 +58,20 @@ const makeStyles = ({ spacing }: ThemeShape) =>
   StyleSheet.create({
     content: { paddingBottom: spacing.xxxl, gap: spacing.md },
   });
+
+/**
+ * The day the screen opens on: the one the caller named — a day pressed in
+ * the dashboard's 7-day chart — or today. Anything that is not a
+ * `YYYY-MM-DD` day that has already happened reads as today, so a bad link
+ * can never open the screen on a day with nothing to say.
+ */
+function openingDate(param: string | undefined): IsoDate {
+  const today = todayIso();
+  if (!param || !/^\d{4}-\d{2}-\d{2}$/.test(param) || param > today) {
+    return today;
+  }
+  return param;
+}
 
 /** How many hours apart the overview's axis labels are drawn. */
 const HOUR_LABEL_STEP = 4;
@@ -156,6 +171,8 @@ export const AnalyticsScreen = () => {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   const navigation = useNavigation();
+  const { params } = useRoute<RootStackScreenProps<'Analytics'>['route']>();
+  const requestedDate = params?.date;
 
   /**
    * The invite card for this screen, as the server wrote it — null where the
@@ -174,7 +191,7 @@ export const AnalyticsScreen = () => {
 
   const [range, setRange] = useState<AnalyticsRange>('day');
   const [period, setPeriod] = useState<AnalyticsPeriod>('7d');
-  const [date, setDate] = useState<IsoDate>(todayIso());
+  const [date, setDate] = useState<IsoDate>(() => openingDate(requestedDate));
   /**
    * The month the calendar is showing, which is not the same thing as the
    * day being read: paging to August to look at it should not move every
@@ -182,7 +199,9 @@ export const AnalyticsScreen = () => {
    * not page the grid away from where the reader is. So the two are separate
    * pieces of state, and only the date chip sets both.
    */
-  const [calendarAnchor, setCalendarAnchor] = useState<IsoDate>(todayIso());
+  const [calendarAnchor, setCalendarAnchor] = useState<IsoDate>(() =>
+    openingDate(requestedDate),
+  );
   const [isCalendarOpen, setCalendarOpen] = useState(false);
   const [isInsightsOpen, setInsightsOpen] = useState(false);
   /**
@@ -203,6 +222,18 @@ export const AnalyticsScreen = () => {
   const openInsights = useCallback(() => setInsightsOpen(true), []);
   const closeInsights = useCallback(() => setInsightsOpen(false), []);
   const closeDay = useCallback(() => setOpenDay(null), []);
+
+  // Another day pressed on the dashboard while this screen is still in the
+  // stack changes the param rather than mounting a second one, so the screen
+  // follows it — the day, the calendar's month and the range with it.
+  useEffect(() => {
+    if (requestedDate === undefined) return;
+    const next = openingDate(requestedDate);
+    setDate(next);
+    setCalendarAnchor(next);
+    setRange('day');
+    setOpenDay(null);
+  }, [requestedDate]);
 
   /** The date chip: the whole screen, the calendar included, moves with it. */
   const onPickDate = useCallback((next: IsoDate) => {

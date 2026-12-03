@@ -159,8 +159,12 @@ export type RootStackParamList = {
   HydrationReminder: undefined;
   /** The reminder sound, from the reminder plan's own settings card. */
   ReminderSound: undefined;
-  /** Opened from the dashboard's "Analysis" metric tile. */
-  Analytics: undefined;
+  /**
+   * Opened from the dashboard's "Analysis" metric tile (today), or from a
+   * day pressed in the dashboard's 7-day step chart — `date` is that day,
+   * `YYYY-MM-DD`, and the whole screen opens anchored to it.
+   */
+  Analytics: { date?: string } | undefined;
   /**
    * Counting steps: turning it on, Health Connect, keeping it alive in the
    * background, and the sync. From the dashboard's step card and the
