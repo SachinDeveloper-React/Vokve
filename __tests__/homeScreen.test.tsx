@@ -365,6 +365,30 @@ describe('HomeScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('StepTracking');
   });
 
+  test('a Redmi that has not been sent to Autostart yet is asked from the dashboard', async () => {
+    useStepsStore.setState({
+      supported: true,
+      trackingState: 'running',
+      today: mockSnapshot({ state: 'running', steps: 120 }),
+      recoveriesAcknowledged: 0,
+      autostartOpened: false,
+      background: {
+        manufacturer: 'Xiaomi',
+        brand: 'Redmi',
+        aggressiveOem: true,
+        batteryOptimizationEnabled: false,
+        directPromptAvailable: false,
+        autoStartSettingsAvailable: true,
+        autoStartTarget: null,
+        backgroundStartNeedsExemption: true,
+      },
+    });
+
+    press(await render(), 'Step counting needs a look');
+
+    expect(mockNavigate).toHaveBeenCalledWith('StepTracking');
+  });
+
   test('the step cards show the verified part of the server’s day, not the phone’s own count', async () => {
     useStepsStore.setState({
       supported: true,

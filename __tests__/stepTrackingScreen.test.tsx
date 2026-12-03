@@ -268,6 +268,7 @@ describe('StepTrackingScreen', () => {
     const text = allText(tree);
     expect(text).toContain('Keep counting in the background');
     expect(text).toContain('Your Xiaomi phone');
+    expect(text).toContain('turn on Autostart for Vokve');
 
     await press(tree, 'Open settings');
     expect(steps.improveBackgroundCounting).toHaveBeenCalledTimes(1);

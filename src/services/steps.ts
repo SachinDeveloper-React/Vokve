@@ -1089,6 +1089,9 @@ export async function improveBackgroundCounting(): Promise<
   // Recoveries from here on are the ones that say the fix did not take.
   useStepsStore.setState({
     recoveriesAcknowledged: steps().trackingHealth?.recoveryCount ?? 0,
+    // The battery screen comes first; the autostart one is still owed until
+    // it has been opened itself.
+    ...(opened === 'autostart' ? { autostartOpened: true } : {}),
   });
   return opened;
 }

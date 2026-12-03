@@ -130,6 +130,15 @@ interface StepsState {
    * what say the fix did not take.
    */
   recoveriesAcknowledged: number | null;
+  /**
+   * Whether the maker's autostart screen has been opened from the app. A
+   * phone setting, not an account's, so a sign-in does not clear it. Kept
+   * apart from `recoveriesAcknowledged` because the battery screen comes
+   * first: on a Xiaomi the autostart switch is the one that keeps counting
+   * alive after a swipe, and it must still be offered once the battery
+   * screen has been seen.
+   */
+  autostartOpened: boolean;
 
   enqueue: (dates: string[]) => void;
   /** Forgets everything about the live session; the kept bookkeeping stays. */
@@ -167,6 +176,7 @@ export const useStepsStore = create<StepsState>()(
       attestedDeviceId: null,
       cloudProjectNumber: null,
       recoveriesAcknowledged: null,
+      autostartOpened: false,
 
       enqueue: dates =>
         set(state => {
@@ -198,6 +208,7 @@ export const useStepsStore = create<StepsState>()(
         attestedDeviceId: state.attestedDeviceId,
         cloudProjectNumber: state.cloudProjectNumber,
         recoveriesAcknowledged: state.recoveriesAcknowledged,
+        autostartOpened: state.autostartOpened,
       }),
     },
   ),
@@ -247,7 +258,8 @@ export const useIsTracking = () =>
  * Why counting may not survive the app being closed:
  * `stopped` — the phone has already killed the service more than a reboot
  * or a one-off explains; `battery` — battery optimisation still applies;
- * `autostart` — a maker known to kill services, never looked at.
+ * `autostart` — a maker known to kill services, whose autostart screen has
+ * not been opened from the app yet.
  */
 export type BackgroundRisk = 'stopped' | 'battery' | 'autostart';
 
@@ -261,7 +273,11 @@ const RECOVERIES_BEFORE_WARNING = 2;
 export function backgroundRiskOf(
   state: Pick<
     StepsState,
-    'trackingState' | 'trackingHealth' | 'background' | 'recoveriesAcknowledged'
+    | 'trackingState'
+    | 'trackingHealth'
+    | 'background'
+    | 'recoveriesAcknowledged'
+    | 'autostartOpened'
   >,
 ): BackgroundRisk | null {
   if (!isCounting(state.trackingState)) {
@@ -281,12 +297,15 @@ export function backgroundRiskOf(
     return 'battery';
   }
   // Nothing says whether an OEM's autostart switch was flipped, so this is
-  // offered until the user has been once; after that only `stopped` brings
-  // the card back.
+  // offered until the user has been to that screen once; after that only
+  // `stopped` brings the card back. It used to hang off
+  // `recoveriesAcknowledged`, which the battery screen sets first — so a
+  // Xiaomi that came back from the battery screen was never sent to the
+  // autostart one, and a swipe from Recents went on killing counting.
   if (
     background?.aggressiveOem &&
     background.autoStartSettingsAvailable &&
-    state.recoveriesAcknowledged === null
+    !state.autostartOpened
   ) {
     return 'autostart';
   }
@@ -298,7 +317,12 @@ export const useBackgroundRisk = () => useStepsStore(backgroundRiskOf);
 /**
  * `setup` — counting is off and the user has never turned it on, or turned
  * it off. `attention` — it is meant to be on and is not doing its job: a
- * permission revoked, or a phone that keeps killing it.
+ * permission revoked, or a phone that keeps killing it — or a phone whose
+ * maker is known to kill it (Xiaomi, Oppo, Vivo, Samsung…) and still has a
+ * setting left to lift. Those lose every step walked with the app swiped
+ * away, and the steps the counter hands back later are not verified, so
+ * the fix is asked for from the dashboard and not only from the step
+ * tracking screen.
  */
 export type StepPromptVariant = 'setup' | 'attention';
 
@@ -311,7 +335,10 @@ export const useStepPrompt = (): StepPromptVariant | null =>
     if (!isCounting(state.trackingState)) {
       return state.trackingWanted ? 'attention' : 'setup';
     }
-    return backgroundRiskOf(state) === 'stopped' ? 'attention' : null;
+    const risk = backgroundRiskOf(state);
+    return risk === 'stopped' || (risk && state.background?.aggressiveOem)
+      ? 'attention'
+      : null;
   });
 
 /**

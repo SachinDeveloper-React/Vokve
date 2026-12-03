@@ -26,6 +26,18 @@ const MESSAGE: Record<BackgroundRisk, (maker: string) => string> = {
 };
 
 /**
+ * Xiaomi's skin (Redmi and POCO included) stops counting the moment the app
+ * is swiped out of Recents, and lets it come back only with Autostart on —
+ * and its own battery saver is a second switch the system's battery
+ * setting does not cover. Naming both is the difference between a user who
+ * finds them and one who gives up on the settings screen.
+ */
+const XIAOMI_HINT =
+  'On Xiaomi, Redmi and POCO phones: turn on Autostart for Vokve, and set its Battery saver to No restrictions.';
+
+const isXiaomi = (maker: string) => /xiaomi|redmi|poco/i.test(maker);
+
+/**
  * The one card that only some phones see. Stock Android keeps a foreground
  * service alive; several makers' skins do not, and without this a user on
  * one of them loses every step taken with the app closed and blames the app.
@@ -56,6 +68,11 @@ export const BackgroundCountingCard = memo(
           <AppText variant="caption" color="textSecondary">
             {MESSAGE[risk](maker)}
           </AppText>
+          {isXiaomi(manufacturer) ? (
+            <AppText variant="caption" color="textSecondary">
+              {XIAOMI_HINT}
+            </AppText>
+          ) : null}
           <Button
             label="Open settings"
             variant="brandOutline"
