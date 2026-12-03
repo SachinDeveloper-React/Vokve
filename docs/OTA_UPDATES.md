@@ -13,14 +13,25 @@ code — a new or upgraded native package, permissions, `AndroidManifest.xml`,
 | Native interface hash every release build embeds | `fingerprint.json` (committed) |
 | Release builds load the downloaded bundle | `android/app/src/main/java/com/vokve/MainApplication.kt`, `ios/vokve/AppDelegate.swift` |
 | The updater, and which update is running | `src/services/otaUpdates.ts` |
-| Checks on launch and every return to the app (at most every 15 min) | `src/hooks/useOtaUpdates.ts` |
+| Checks on launch and every return to the app (at most every 15 min), and when a downloaded update goes in | `src/hooks/useOtaUpdates.ts` |
 | Server URL and client key (null = OTA off) | `src/constants/config.ts` → `otaBaseUrl`, `otaApiKey` |
 | Running update reported to the API | `X-Vokve-Ota-Update` header → device `app.otaUpdate` → panel, member → Installs → "OTA update" |
 
-An ordinary update downloads in the background and is used from the **next
-launch**. A forced one (`-f`) reloads the app as soon as it has downloaded. A
-bundle that cannot get the app to its first screen is rolled back on the next
-launch by the native side, automatically.
+An ordinary update downloads in the background and goes in at the first
+moment that does not take a screen away from a member: the **app opened
+again** after it was closed, a **return after 10 minutes or more** in the
+background (`OTA_APPLY_AFTER_AWAY_MS`), or a launch in a new process. A forced
+one (`-f`) reloads the app as soon as it has downloaded. A bundle that cannot
+get the app to its first screen is rolled back on the next launch by the
+native side, automatically.
+
+Why not simply "the next launch": on Android the step counter's foreground
+service keeps the process alive when the app is swiped out of Recents, so
+opening it again reuses the same JavaScript and a downloaded bundle was never
+loaded — before 2026-12-04 an ordinary update reached a member only after a
+reboot, a force stop or an OEM kill. Builds still on the bundle from before
+that change need one force stop (or reboot) to pick up the update that
+carries it.
 
 ## One-time setup (owner)
 

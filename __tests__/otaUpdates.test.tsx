@@ -85,8 +85,12 @@ function load(running: string = BUILTIN) {
     Renderer.act(async () => {
       foreground?.('active');
     });
+  const leaveApp = () =>
+    Renderer.act(async () => {
+      foreground?.('background');
+    });
 
-  return { updater, HotUpdater, ota, hook, mount, returnToApp };
+  return { updater, HotUpdater, ota, hook, mount, returnToApp, leaveApp };
 }
 
 const offer = (shouldForceUpdate: boolean) => ({
@@ -108,7 +112,7 @@ test('is made with the server, the client key, insights and the fingerprint stra
   expect(ota.OTA_UPDATE_STRATEGY).toBe('fingerprint');
 });
 
-test('an ordinary update downloads now and waits for the next launch', async () => {
+test('an ordinary update downloads now and leaves the screen the member is on', async () => {
   const { updater, mount } = load();
   const update = offer(false);
   updater.checkForUpdate.mockResolvedValue(update);
@@ -119,6 +123,54 @@ test('an ordinary update downloads now and waits for the next launch', async () 
   });
   expect(update.updateBundle).toHaveBeenCalledTimes(1);
   expect(updater.reload).not.toHaveBeenCalled();
+  tree.unmount();
+});
+
+test('a downloaded update goes in when the app is opened again on the same JavaScript', async () => {
+  // Android keeps the process — the step counter's service — when the app
+  // is swiped out of Recents, so opening it again mounts a new root on the
+  // JavaScript that downloaded the update rather than starting a new one.
+  const { updater, mount, leaveApp } = load();
+  updater.checkForUpdate.mockResolvedValue(offer(false));
+
+  const first = await mount();
+  expect(updater.reload).not.toHaveBeenCalled();
+
+  await leaveApp();
+  first.unmount();
+  const second = await mount();
+
+  expect(updater.reload).toHaveBeenCalledTimes(1);
+  second.unmount();
+});
+
+test('opening the app again with nothing downloaded reloads nothing', async () => {
+  const { updater, mount } = load();
+
+  const first = await mount();
+  first.unmount();
+  const second = await mount();
+
+  expect(updater.reload).not.toHaveBeenCalled();
+  second.unmount();
+});
+
+test('a downloaded update waits through a short trip away, and goes in after a long one', async () => {
+  jest.useFakeTimers({ now: new Date('2026-12-04T10:00:00Z') });
+  const { updater, hook, mount, leaveApp, returnToApp } = load();
+  updater.checkForUpdate.mockResolvedValue(offer(false));
+  const tree = await mount();
+
+  // Settings for Autostart, an OTP from SMS: the screen must still be there.
+  await leaveApp();
+  jest.setSystemTime(new Date(Date.now() + 2 * 60_000));
+  await returnToApp();
+  expect(updater.reload).not.toHaveBeenCalled();
+
+  await leaveApp();
+  jest.setSystemTime(new Date(Date.now() + hook.OTA_APPLY_AFTER_AWAY_MS));
+  await returnToApp();
+  expect(updater.reload).toHaveBeenCalledTimes(1);
   tree.unmount();
 });
 
