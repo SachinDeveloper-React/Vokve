@@ -13,13 +13,24 @@ import { PickedForYouRow } from '../../components/shop/PickedForYouRow';
 import { ShopCoinsBanner } from '../../components/shop/ShopCoinsBanner';
 import { ShopHeader } from '../../components/shop/ShopHeader';
 import { ShopSearchBar } from '../../components/shop/ShopSearchBar';
-import { TopCategoriesGrid } from '../../components/shop/TopCategoriesGrid';
+import { SponsoredCarousel } from '../../components/shop/SponsoredAd';
+import { useOpenShopLink } from '../../components/shop/useOpenShopLink';
+import {
+  TopCategoriesGrid,
+  type ShopTile,
+} from '../../components/shop/TopCategoriesGrid';
+import {
+  MORE_DEPARTMENT,
+  departmentsOf,
+  shopCategoriesOf,
+} from '../../components/shop/categories';
 import { WishlistGoalsCard } from '../../components/shop/WishlistGoalsCard';
 import { LoadState } from '../../components/ui/LoadState';
 import { CampaignBanner } from '../../components/campaign/CampaignBanner';
 import { ReferralPromoCard } from '../../components/referral/ReferralPromoCard';
 import { Screen } from '../../components/ui/Screen';
 import { useServerRead } from '../../hooks/useServerRead';
+import { useShopAds } from '../../hooks/useShopAds';
 import { shopApi } from '../../services/api/endpoints';
 import { useReferralCard } from '../../hooks/useContent';
 import { useAfterTransition } from '../../hooks/useAfterTransition';
@@ -29,6 +40,7 @@ import { useCoinBalance } from '../../stores/coinsStore';
 import {
   usePaymentMode,
   useShopCategories,
+  useShopDepartments,
   useShopItems,
   useShopStore,
 } from '../../stores/shopStore';
@@ -45,6 +57,8 @@ const makeStyles = ({ spacing }: ThemeShape) =>
   StyleSheet.create({
     content: { paddingBottom: spacing.xxxl, gap: spacing.base },
   });
+
+const SHOP_FRONT_ADS = { placement: 'shop' } as const;
 
 /** The line under the shop's name: what paying here means (RULES R11). */
 const SUBTITLE: Record<PaymentMode, string> = {
@@ -96,6 +110,14 @@ export const ShopScreen = () => {
 
   const shopItems = useShopItems();
   const categories = useShopCategories();
+  const rawDepartments = useShopDepartments();
+  // Men, Women, Kids, Sports (D-127) — or nothing, from a server without
+  // departments, and then the shop is drawn flat by shelf as it always was.
+  const departments = useMemo(
+    () => departmentsOf(rawDepartments, categories),
+    [categories, rawDepartments],
+  );
+  const byDepartment = departments.length > 0;
   const isCatalogueSyncing = useShopStore(s => s.isSyncing);
   const catalogueSyncedAt = useShopStore(s => s.syncedAt);
   const catalogueError = useShopStore(s => s.syncError);
@@ -109,6 +131,11 @@ export const ShopScreen = () => {
 
   const [filter, setFilter] = useState<ShopFilter>('all');
   const ready = useAfterTransition();
+  // Sponsored products between the rows (D-130): asked for with the rest of
+  // the heavy half, not on the frame the tab press lands on, and read again
+  // with the shop.
+  const ads = useShopAds(ready ? SHOP_FRONT_ADS : null, catalogueSyncedAt);
+  const onPressAd = useOpenShopLink();
 
   // The catalogue is stock-aware, so the tab refreshes on focus — stale-checked,
   // and only with a session, like the wallet.
@@ -139,15 +166,31 @@ export const ShopScreen = () => {
   }, [isSignedIn, navigation, refreshCatalogueIfStale]);
 
   // The shelf: featured items first, then the rest, under the chosen chip.
+  // A department chip keeps what is listed anywhere under it — the server
+  // says which departments each item is in, so no second read is needed.
   const featured = useMemo(() => {
+    const unplaced = new Set(
+      departments
+        .find(entry => entry.value === MORE_DEPARTMENT)
+        ?.categories.map(shelf => shelf.category) ?? [],
+    );
     const pool =
       filter === 'all'
         ? shopItems
         : filter === 'deals'
         ? shopItems.filter(item => item.isDeal)
-        : shopItems.filter(item => item.category === filter);
+        : !byDepartment
+        ? shopItems.filter(item => item.category === filter)
+        : filter === MORE_DEPARTMENT
+        ? shopItems.filter(item => unplaced.has(item.category))
+        : shopItems.filter(item => item.departments.includes(filter));
     return [...pool].sort((a, b) => Number(b.featured) - Number(a.featured));
-  }, [filter, shopItems]);
+  }, [byDepartment, departments, filter, shopItems]);
+
+  /** The department the chips are on, when they are on one. */
+  const department = byDepartment
+    ? departments.find(entry => entry.value === filter) ?? null
+    : null;
 
   const onOpenAccount = useCallback(
     () => navigation.navigate('Main', { screen: 'Account' }),
@@ -201,6 +244,19 @@ export const ShopScreen = () => {
     (category: ShopCategory) => navigation.navigate('ShopBrowse', { category }),
     [navigation],
   );
+  /** The tree, opened on one department — or on the first, without one. */
+  const onOpenTree = useCallback(
+    (value?: string) =>
+      navigation.navigate(
+        'ShopCategories',
+        value ? { department: value } : undefined,
+      ),
+    [navigation],
+  );
+  const onOpenDepartmentTree = useCallback(
+    () => onOpenTree(department?.value),
+    [department, onOpenTree],
+  );
 
   // "View All" on the shelf opens whatever the chips are showing, in full.
   const onViewAllShelf = useCallback(() => {
@@ -208,10 +264,80 @@ export const ShopScreen = () => {
       onOpenAll();
     } else if (filter === 'deals') {
       onOpenDeals();
-    } else {
+    } else if (!byDepartment) {
       onOpenCategory(filter);
+    } else if (filter === MORE_DEPARTMENT) {
+      onOpenTree(MORE_DEPARTMENT);
+    } else {
+      navigation.navigate('ShopBrowse', { department: filter });
     }
-  }, [filter, onOpenAll, onOpenCategory, onOpenDeals]);
+  }, [
+    byDepartment,
+    filter,
+    navigation,
+    onOpenAll,
+    onOpenCategory,
+    onOpenDeals,
+    onOpenTree,
+  ]);
+
+  /**
+   * The grid under the offers, one level below the chips: the departments
+   * while nothing is chosen, the chosen department's shelves once one is,
+   * and — from a server without departments — the shelves as before.
+   */
+  const grid = useMemo((): {
+    title: string;
+    tiles: ShopTile[];
+    onPress: (value: string) => void;
+    onViewAll?: () => void;
+  } => {
+    if (!byDepartment) {
+      const counted = shopCategoriesOf(categories);
+      return {
+        title: 'Top Categories',
+        tiles: counted.map(entry => ({
+          ...entry,
+          count:
+            categories?.find(summary => summary.category === entry.value)
+              ?.count ??
+            shopItems.filter(item => item.category === entry.value).length,
+          imageUrl:
+            categories?.find(summary => summary.category === entry.value)
+              ?.imageUrl ?? null,
+        })),
+        onPress: onOpenCategory,
+      };
+    }
+    if (department) {
+      const presented = shopCategoriesOf(department.categories);
+      return {
+        title: `Shop ${department.label}`,
+        tiles: department.categories.map((shelf, index) => ({
+          ...presented[index],
+          count: shelf.count,
+          imageUrl: shelf.imageUrl,
+        })),
+        onPress: onOpenCategory,
+        onViewAll: onOpenDepartmentTree,
+      };
+    }
+    return {
+      title: 'Shop by Category',
+      tiles: departments.map(entry => ({ ...entry })),
+      onPress: onOpenTree,
+      onViewAll: () => onOpenTree(),
+    };
+  }, [
+    byDepartment,
+    categories,
+    department,
+    departments,
+    onOpenCategory,
+    onOpenDepartmentTree,
+    onOpenTree,
+    shopItems,
+  ]);
 
   return (
     <Screen edges={['top']}>
@@ -267,6 +393,7 @@ export const ShopScreen = () => {
           value={filter}
           onChange={setFilter}
           categories={categories}
+          departments={departments}
         />
 
         {!ready || catalogueSyncedAt === null ? (
@@ -284,6 +411,15 @@ export const ShopScreen = () => {
               onPressViewAll={onViewAllShelf}
             />
 
+            {ads && ads.ads.length > 0 ? (
+              <SponsoredCarousel
+                ads={ads.ads}
+                label={ads.label}
+                seconds={ads.seconds}
+                onPress={onPressAd}
+              />
+            ) : null}
+
             {/* Under the featured shelf: that one is what the shop is
                 proud of, this one is what it thinks *they* want, and the
                 second only reads as a recommendation once the first has
@@ -296,9 +432,10 @@ export const ShopScreen = () => {
             <DailyOffersCard onPressDailyOffers={onOpenDeals} />
 
             <TopCategoriesGrid
-              items={shopItems}
-              summaries={categories}
-              onPressCategory={onOpenCategory}
+              title={grid.title}
+              tiles={grid.tiles}
+              onPressTile={grid.onPress}
+              onPressViewAll={grid.onViewAll}
             />
           </>
         )}

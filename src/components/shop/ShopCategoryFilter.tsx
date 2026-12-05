@@ -3,12 +3,18 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { spacing, useTheme } from '../../theme';
 import type { ShopCategory, ShopCategorySummary } from '../../types/models';
 import { Card } from '../ui/Card';
-import { ALL_FILTER, DEALS_FILTER, shopCategoriesOf } from './categories';
+import {
+  ALL_FILTER,
+  DEALS_FILTER,
+  shopCategoriesOf,
+  type ShopDepartmentPresentation,
+} from './categories';
 import { ShopCategoryChip } from './ShopCategoryChip';
 
 /**
  * `all` and `deals` are filter states, not categories, so they live here and
- * not in the model.
+ * not in the model. Anything else is a department's slug where the shop has
+ * departments (D-127), and a shelf's where it does not.
  */
 export type ShopFilter = ShopCategory | 'all' | 'deals';
 
@@ -21,6 +27,12 @@ interface Props {
    * yet, the four the shop opened with.
    */
   categories?: readonly ShopCategorySummary[] | null;
+  /**
+   * The departments (D-127). When there are any the row is All · Men ·
+   * Women · Kids · Sports · Deals — who it is for comes before what it is —
+   * and the shelves are a level further in.
+   */
+  departments?: readonly ShopDepartmentPresentation[];
 }
 
 /**
@@ -31,35 +43,43 @@ interface Props {
  * middle of the word. Scrolling keeps every label whole and leaves room for a
  * seventh chip without a redesign.
  */
-export const ShopCategoryFilter = memo(({ value, onChange, categories }: Props) => {
-  const { colors } = useTheme();
-  const filters = useMemo(
-    () => [ALL_FILTER, ...shopCategoriesOf(categories), DEALS_FILTER],
-    [categories],
-  );
+export const ShopCategoryFilter = memo(
+  ({ value, onChange, categories, departments = [] }: Props) => {
+    const { colors } = useTheme();
+    const filters = useMemo(
+      () => [
+        ALL_FILTER,
+        ...(departments.length > 0
+          ? departments
+          : shopCategoriesOf(categories)),
+        DEALS_FILTER,
+      ],
+      [categories, departments],
+    );
 
-  return (
-    <Card radius="xl" padding="md">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
-      >
-        {filters.map(filter => (
-          <ShopCategoryChip
-            key={filter.value}
-            value={filter.value}
-            label={filter.label}
-            icon={filter.icon}
-            tint={colors[filter.tint]}
-            selected={filter.value === value}
-            onPress={onChange}
-          />
-        ))}
-      </ScrollView>
-    </Card>
-  );
-});
+    return (
+      <Card radius="xl" padding="md">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.row}
+        >
+          {filters.map(filter => (
+            <ShopCategoryChip
+              key={filter.value}
+              value={filter.value}
+              label={filter.label}
+              icon={filter.icon}
+              tint={colors[filter.tint]}
+              selected={filter.value === value}
+              onPress={onChange}
+            />
+          ))}
+        </ScrollView>
+      </Card>
+    );
+  },
+);
 
 ShopCategoryFilter.displayName = 'ShopCategoryFilter';
 

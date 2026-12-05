@@ -1,14 +1,18 @@
 import { useEffect } from 'react';
+import { z } from 'zod';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { shopApi } from '../services/api/endpoints';
 import { toApiError } from '../services/api/errors';
 import {
+  shopCategorySummarySchema,
   shopConfigSchema,
+  shopDepartmentSummarySchema,
   shopItemSchema,
   type PaymentMode,
   type ShopCategorySummary,
   type ShopConfig,
+  type ShopDepartmentSummary,
   type ShopItem,
 } from '../types/models';
 import { logger } from '../utils/logger';
@@ -26,6 +30,12 @@ interface ShopState {
   items: ShopItem[];
   /** What each shelf holds, for the tiles' counts; null until the first sync. */
   categories: ShopCategorySummary[] | null;
+  /**
+   * The top of the tree — Men, Women, Kids, Sports (D-127). Empty from a
+   * server that has none, which leaves the shop drawing its shelves flat
+   * the way it always did; null until the first sync.
+   */
+  departments: ShopDepartmentSummary[] | null;
   /**
    * The till's rules (RULES R11–R13): coin value, coin share, shipping.
    * Null until the first sync — the app keeps no copy of them, so a price
@@ -48,6 +58,7 @@ interface ShopState {
 const EMPTY_SHOP = {
   items: [] as ShopItem[],
   categories: null,
+  departments: null,
   config: null,
   syncedAt: null,
 } satisfies Partial<ShopState>;
@@ -64,10 +75,31 @@ function revive(stored: Partial<ShopState>): Partial<ShopState> {
     return parsed.success ? [parsed.data] : [];
   });
   const config = shopConfigSchema.safeParse(stored.config);
+  // The tree is read back through its contracts too: a cache that holds
+  // anything but a list here — a whole `{ categories, departments }` answer
+  // stored where the shelves go, by a build caught between two versions —
+  // crashed the shop tab on every open, since the shelves are mapped over.
+  const shelves = z
+    .array(shopCategorySummarySchema)
+    .safeParse(stored.categories);
+  const departments = z
+    .array(shopDepartmentSummarySchema)
+    .safeParse(stored.departments);
+  const treeReadable =
+    (stored.categories == null || shelves.success) &&
+    (stored.departments == null || departments.success);
   return {
     ...stored,
     items,
+    categories: shelves.success ? shelves.data : null,
+    departments: departments.success ? departments.data : null,
     config: config.success ? config.data : null,
+    // A tree it could not read, or a cache from before departments (D-127),
+    // is fetched on the next visit rather than after the five minutes.
+    syncedAt:
+      treeReadable && stored.departments !== undefined
+        ? stored.syncedAt ?? null
+        : null,
   };
 }
 
@@ -92,14 +124,15 @@ export const useShopStore = create<ShopState>()(
         }
         set({ isSyncing: true });
         try {
-          const [page, categories, config] = await Promise.all([
+          const [page, tree, config] = await Promise.all([
             shopApi.items({ limit: 100 }),
             shopApi.categories(),
             shopApi.config(),
           ]);
           set({
             items: page.data,
-            categories,
+            categories: tree.categories,
+            departments: tree.departments,
             config,
             syncedAt: new Date().toISOString(),
             isSyncing: false,
@@ -153,6 +186,7 @@ export const useShopStore = create<ShopState>()(
       partialize: state => ({
         items: state.items,
         categories: state.categories,
+        departments: state.departments,
         config: state.config,
         syncedAt: state.syncedAt,
       }),
@@ -162,6 +196,7 @@ export const useShopStore = create<ShopState>()(
 
 export const useShopItems = () => useShopStore(s => s.items);
 export const useShopCategories = () => useShopStore(s => s.categories);
+export const useShopDepartments = () => useShopStore(s => s.departments);
 
 /**
  * The till's rules, or null while they have not arrived. A screen that needs

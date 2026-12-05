@@ -21,6 +21,8 @@ import { ThemeProvider } from '../src/theme';
 import { textOf } from './helpers/text';
 import { waterDay } from './helpers/hydration';
 import { addDays, formatWeekdayShort, todayIso } from '../src/utils/date';
+import { useMealDraftStore } from '../src/stores/mealDraftStore';
+import { clearServerReads } from '../src/hooks/useServerRead';
 
 const mockNavigate = jest.fn();
 
@@ -33,20 +35,43 @@ jest.mock('@react-navigation/native', () => ({
 
 // The day's motivation line is the server's; these tests are about the
 // wiring, so it is left on its way rather than fetched for real.
-jest.mock('../src/services/api/endpoints', () => ({
-  ...jest.requireActual('../src/services/api/endpoints'),
-  contentApi: {
-    tip: jest.fn(() => new Promise(() => {})),
-    referralCards: jest.fn(() => new Promise(() => {})),
-    // No campaign for this member: a banner draws nothing (RULES M13).
-    campaignBanners: jest.fn(() => new Promise(() => {})),
-    campaignBannerAction: jest.fn(async () => ({ ok: true })),
-  },
-}));
+//
+// The blocks that read for themselves — the layout, the two recommendation
+// shelves, the challenges and the board — are left on their way too unless
+// a test answers them: a block that has not heard back draws nothing, and
+// Home draws the shipped layout until the server says otherwise.
+jest.mock('../src/services/api/endpoints', () => {
+  const actual = jest.requireActual('../src/services/api/endpoints');
+  const pending = () => jest.fn(() => new Promise(() => {}));
+  return {
+    ...actual,
+    contentApi: {
+      tip: pending(),
+      referralCards: pending(),
+      // No campaign for this member: a banner draws nothing (RULES M13).
+      campaignBanners: pending(),
+      campaignBannerAction: jest.fn(async () => ({ ok: true })),
+      homeLayout: pending(),
+    },
+    shopApi: { ...actual.shopApi, suggestions: pending() },
+    nutritionApi: { ...actual.nutritionApi, suggestions: pending() },
+    challengeApi: { ...actual.challengeApi, board: pending() },
+    leaderboardApi: { ...actual.leaderboardApi, board: pending() },
+  };
+});
 
-const { contentApi } = jest.requireMock('../src/services/api/endpoints') as {
-  contentApi: { tip: jest.Mock; referralCards: jest.Mock };
-};
+const { contentApi, shopApi, nutritionApi, challengeApi, leaderboardApi } =
+  jest.requireMock('../src/services/api/endpoints') as {
+    contentApi: {
+      tip: jest.Mock;
+      referralCards: jest.Mock;
+      homeLayout: jest.Mock;
+    };
+    shopApi: { suggestions: jest.Mock };
+    nutritionApi: { suggestions: jest.Mock };
+    challengeApi: { board: jest.Mock };
+    leaderboardApi: { board: jest.Mock };
+  };
 
 const metrics = {
   frame: { x: 0, y: 0, width: 400, height: 800 },
@@ -61,6 +86,8 @@ beforeEach(() => {
   mockNavigate.mockClear();
   useStepsStore.setState(INITIAL_STEPS, true);
   useStreakStore.getState().reset();
+  useMealDraftStore.getState().clear();
+  clearServerReads();
 });
 
 const labelsOf = (tree: ReactTestRenderer.ReactTestRenderer) =>
@@ -508,5 +535,230 @@ describe('HomeScreen', () => {
     expect(textOf(await render(), RNText)).not.toContain(
       'Start counting your steps',
     );
+  });
+});
+
+/**
+ * Waits out the idle moment the self-reading blocks defer their reads to
+ * (`whenIdle` falls back to a macrotask here) and the mocked answers after.
+ */
+const settle = async () => {
+  for (let i = 0; i < 3; i += 1) {
+    await ReactTestRenderer.act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await Promise.resolve();
+    });
+  }
+};
+
+const PICK = {
+  itemId: 'yoga-mat',
+  title: 'Yoga Mat',
+  emoji: '\u{1F9D8}',
+  imageUrl: null,
+  price: 99900,
+  coinPrice: 999,
+  category: 'gym',
+  affordable: false,
+  reason: 'On offer right now',
+};
+
+const PANEER = {
+  id: 'paneer-tikka',
+  name: 'Paneer Tikka',
+  portion: '6 pieces',
+  emoji: '\u{1F9C0}',
+  dietTypes: ['vegetarian'],
+  imageUrl: null,
+  calories: 260,
+  proteinG: 18,
+  carbsG: 8,
+  fatsG: 16,
+  fiberG: 2,
+};
+
+describe('Home, laid out by the server (RULES P23)', () => {
+  test('draws the blocks in the order the server sends, and only those', async () => {
+    contentApi.homeLayout.mockResolvedValueOnce({
+      sections: [
+        { id: 'hydration', title: null },
+        { id: 'quickActions', title: null },
+        // A block a later server adds: skipped, not drawn blank.
+        { id: 'stories', title: 'Stories' },
+      ],
+    });
+
+    const tree = await render();
+    await settle();
+    const labels = labelsOf(tree);
+
+    const water = labels.findIndex(label => label.startsWith('Hydration,'));
+    const shortcuts = labels.findIndex(label => label.startsWith('Challenges &'));
+    expect(water).toBeGreaterThanOrEqual(0);
+    expect(shortcuts).toBeGreaterThan(water);
+    // The step card was left out of the layout, so it is not on Home.
+    expect(labels.some(label => label.startsWith('Edit daily step goal'))).toBe(false);
+    expect(textOf(tree, RNText)).not.toContain('Stories');
+  });
+
+  test('until the server answers, Home is the shipped layout', async () => {
+    const tree = await render();
+    const labels = labelsOf(tree);
+
+    expect(labels.some(label => label.startsWith('Edit daily step goal'))).toBe(true);
+    expect(labels.some(label => label.startsWith('Hydration,'))).toBe(true);
+  });
+
+  test('the recommended products carry the server’s heading and open the product', async () => {
+    shopApi.suggestions.mockResolvedValue({ data: [PICK] });
+    contentApi.homeLayout.mockResolvedValueOnce({
+      sections: [{ id: 'products', title: 'Spend your coins' }],
+    });
+
+    const tree = await render();
+    await settle();
+    const text = textOf(tree, RNText);
+
+    expect(text).toContain('Spend your coins');
+    expect(text).toContain('Yoga Mat');
+    expect(text).toContain('On offer right now');
+
+    press(tree, 'Yoga Mat,');
+    expect(mockNavigate).toHaveBeenCalledWith('ProductDetail', { id: 'yoga-mat' });
+
+    press(tree, 'View all Spend your coins');
+    expect(mockNavigate).toHaveBeenCalledWith('Main', { screen: 'Shop' });
+    shopApi.suggestions.mockReset();
+    shopApi.suggestions.mockImplementation(() => new Promise(() => {}));
+  });
+
+  test('no picks, no shelf', async () => {
+    shopApi.suggestions.mockResolvedValue({ data: [] });
+
+    const tree = await render();
+    await settle();
+
+    expect(textOf(tree, RNText)).not.toContain('Recommended products');
+    shopApi.suggestions.mockReset();
+    shopApi.suggestions.mockImplementation(() => new Promise(() => {}));
+  });
+
+  test('a recommended food goes to Add Meal for today, already on the plate', async () => {
+    nutritionApi.suggestions.mockResolvedValue({
+      date: todayIso(),
+      remaining: { calories: 900, proteinG: 42, carbsG: 80, fatsG: 20 },
+      note: null,
+      data: [
+        { food: PANEER, gap: 'protein', reason: '42g of protein still to go today' },
+      ],
+    });
+
+    const tree = await render();
+    await settle();
+    const text = textOf(tree, RNText);
+
+    expect(text).toContain('Recommended food');
+    expect(text).toContain('42g of protein still to go today');
+    expect(text).toContain('18g protein');
+
+    press(tree, 'Add Paneer Tikka');
+    expect(useMealDraftStore.getState().foods.map(food => food.name)).toEqual([
+      'Paneer Tikka',
+    ]);
+    expect(mockNavigate).toHaveBeenCalledWith('AddMeal', { date: todayIso() });
+    nutritionApi.suggestions.mockReset();
+    nutritionApi.suggestions.mockImplementation(() => new Promise(() => {}));
+  });
+
+  test('the running challenges come first by what is left, and open in full', async () => {
+    challengeApi.board.mockResolvedValue([
+      {
+        id: 'done',
+        title: 'Early bird',
+        description: '',
+        emoji: '\u{1F305}',
+        metric: 'steps',
+        cadence: 'daily',
+        goal: 2000,
+        progress: 2000,
+        rewardCoins: 0,
+        rewardPaid: false,
+        rewardsBadge: true,
+        startsAt: null,
+        endsOn: todayIso(),
+        completedAt: new Date().toISOString(),
+      },
+      {
+        id: 'ten-k',
+        title: '10K a day',
+        description: 'Walk 10,000 steps today',
+        emoji: '\u{1F45F}',
+        metric: 'steps',
+        cadence: 'daily',
+        goal: 10000,
+        progress: 4200,
+        rewardCoins: 0,
+        rewardPaid: false,
+        rewardsBadge: true,
+        startsAt: null,
+        endsOn: todayIso(),
+        completedAt: null,
+      },
+      {
+        id: 'later',
+        title: 'Next month',
+        description: '',
+        emoji: '\u{1F4C5}',
+        metric: 'steps',
+        cadence: 'monthly',
+        goal: 300000,
+        progress: 0,
+        rewardCoins: 0,
+        rewardPaid: false,
+        rewardsBadge: false,
+        startsAt: addDays(todayIso(), 10),
+        endsOn: null,
+        completedAt: null,
+      },
+    ]);
+
+    const tree = await render();
+    await settle();
+    const text = textOf(tree, RNText);
+
+    expect(text).toContain('Your challenges');
+    // Still to finish before already done; not yet open is not running.
+    expect(text.indexOf('10K a day')).toBeLessThan(text.indexOf('Early bird'));
+    expect(text).not.toContain('Next month');
+
+    press(tree, '10K a day.');
+    expect(mockNavigate).toHaveBeenCalledWith('ChallengeDetail', {
+      id: 'ten-k',
+      date: todayIso(),
+    });
+    challengeApi.board.mockReset();
+    challengeApi.board.mockImplementation(() => new Promise(() => {}));
+  });
+
+  test("the member's place this week opens the board", async () => {
+    leaderboardApi.board.mockResolvedValue({
+      period: { start: todayIso(), end: todayIso() },
+      entries: [],
+      offset: 0,
+      limit: 5,
+      total: 40,
+      hasMore: true,
+      me: { rank: 3, score: 52000, coins: 50, percentile: 95 },
+      ranked: 40,
+    });
+
+    const tree = await render();
+    await settle();
+
+    expect(textOf(tree, RNText)).toContain('This week’s leaderboard');
+    press(tree, 'Your place this week: 3 of 40');
+    expect(mockNavigate).toHaveBeenCalledWith('LeaderboardBoard');
+    leaderboardApi.board.mockReset();
+    leaderboardApi.board.mockImplementation(() => new Promise(() => {}));
   });
 });

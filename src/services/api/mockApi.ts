@@ -21,7 +21,10 @@ import {
   seedReferrals,
   seedStreak,
   seedVitals,
+  shopDepartmentRows,
   shopItems,
+  shopPlacesOf,
+  shopShelves,
   workoutTemplates,
 } from '../../constants/seedData';
 import {
@@ -32,13 +35,19 @@ import {
   foodItemSchema,
   foodLibraryPageSchema,
   foodSuggestionsSchema,
+  shopCategorySummarySchema,
+  shopDepartmentSummarySchema,
   shopSuggestionsSchema,
+  productDeliverySchema,
+  productRelatedSchema,
+  shopAdsSchema,
   healthScoreSchema,
   nutritionDaySchema,
   nutritionProfileSchema,
   contentTipSchema,
   referralCardsSchema,
   type ReferralCard,
+  DEFAULT_APP_HOME_LAYOUT,
   hydrationDaySchema,
   hydrationHistorySchema,
   hydrationReminderPlanSchema,
@@ -102,8 +111,11 @@ import {
   type Quote,
   type ReferralProgram,
   type Review,
+  type ShopAd,
+  type ShopBanner,
   type ShopConfig,
   type ShopItem,
+  type ShopQuestion,
   type DeletionConfirmation,
   type SignInMethods,
   type SignInProvider,
@@ -303,7 +315,11 @@ export const mockAuthApi: AuthApi = {
   async google(idToken) {
     await delay();
     if (!idToken) {
-      throw new ApiError('unauthorized', 'That Google sign-in could not be verified.', 401);
+      throw new ApiError(
+        'unauthorized',
+        'That Google sign-in could not be verified.',
+        401,
+      );
     }
     currentUser = currentUser ?? makeUser();
     currentUser = {
@@ -324,10 +340,16 @@ export const mockAuthApi: AuthApi = {
   async apple({ idToken, nonce, fullName }) {
     await delay();
     if (!idToken || !nonce) {
-      throw new ApiError('unauthorized', 'That Apple sign-in could not be verified.', 401);
+      throw new ApiError(
+        'unauthorized',
+        'That Apple sign-in could not be verified.',
+        401,
+      );
     }
     currentUser = currentUser ?? makeUser();
-    const name = [fullName?.givenName, fullName?.familyName].filter(Boolean).join(' ');
+    const name = [fullName?.givenName, fullName?.familyName]
+      .filter(Boolean)
+      .join(' ');
     currentUser = {
       ...currentUser,
       name: currentUser.name || name,
@@ -345,8 +367,14 @@ export const mockAuthApi: AuthApi = {
    */
   async facebook(proof) {
     await delay();
-    if (!('accessToken' in proof ? proof.accessToken : proof.authenticationToken)) {
-      throw new ApiError('unauthorized', 'That Facebook sign-in could not be verified.', 401);
+    if (
+      !('accessToken' in proof ? proof.accessToken : proof.authenticationToken)
+    ) {
+      throw new ApiError(
+        'unauthorized',
+        'That Facebook sign-in could not be verified.',
+        401,
+      );
     }
     currentUser = currentUser ?? makeUser();
     currentUser = { ...currentUser, phone: null, phoneVerifiedAt: null };
@@ -361,7 +389,13 @@ export const mockAuthApi: AuthApi = {
   async createFromIdentity(linkToken) {
     await delay();
     if (!linkToken) {
-      throw new ApiError('unknown', 'That sign-in has expired. Connect it again from Account → Security.', 410, null, 'IDENTITY_LINK_EXPIRED');
+      throw new ApiError(
+        'unknown',
+        'That sign-in has expired. Connect it again from Account → Security.',
+        410,
+        null,
+        'IDENTITY_LINK_EXPIRED',
+      );
     }
     currentUser = currentUser ?? makeUser();
     return makeAuthResponse(currentUser);
@@ -520,7 +554,13 @@ export const mockAuthApi: AuthApi = {
   async sendEmailOtp() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     const emailId = nextId('ver');
     const pending: PendingSignUp = {
@@ -542,7 +582,13 @@ export const mockAuthApi: AuthApi = {
   async stepUp() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     const id = nextId('ver');
     const pending: PendingSignUp = {
@@ -653,6 +699,9 @@ export const mockAuthApi: AuthApi = {
     mockDelivery = { ...NO_DELIVERY_PREFERENCES };
     mockWishlist = [];
     mockReviews = [];
+    mockReviewPhotos = {};
+    mockViews = [];
+    mockQuestions = MOCK_TEAM_QUESTIONS.map(row => ({ ...row }));
     mockPrivacy = {
       analytics: true,
       personalisedOffers: true,
@@ -692,7 +741,13 @@ export const mockUserApi: UserApi = {
     if (!currentUser) {
       // The same 401 the real API returns for a dead token, so the store's
       // session-restore path is exercised rather than bypassed.
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     return currentUser;
   },
@@ -701,7 +756,13 @@ export const mockUserApi: UserApi = {
     await delay();
 
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     const weightBefore = currentUser.weightKg;
     currentUser = userSchema.parse({ ...currentUser, ...patch });
@@ -730,7 +791,13 @@ export const mockUserApi: UserApi = {
     await delay();
 
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
 
     currentUser = userSchema.parse({
@@ -748,7 +815,13 @@ export const mockUserApi: UserApi = {
   async uploadAvatar({ data, contentType }) {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     // The mock keeps the bytes as a data URL, which is what a real server's
     // media URL stands in for: the `Avatar` renders either without caring.
@@ -762,7 +835,13 @@ export const mockUserApi: UserApi = {
   async removeAvatar() {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
     currentUser = { ...currentUser, avatarUrl: null };
     return currentUser;
@@ -2659,7 +2738,9 @@ export const mockNutritionApi: NutritionApi = {
         note:
           remaining.calories <= 0
             ? 'You have met today’s calorie goal. Nothing more to suggest.'
-            : `Only ${Math.round(remaining.calories)} kcal left today — not really enough to suggest anything.`,
+            : `Only ${Math.round(
+                remaining.calories,
+              )} kcal left today — not really enough to suggest anything.`,
         data: [],
       });
     }
@@ -2676,17 +2757,39 @@ export const mockNutritionApi: NutritionApi = {
     );
 
     const gaps = [
-      { gap: 'protein' as const, label: 'protein', key: 'proteinG' as const, goal: day.goals.proteinG },
-      { gap: 'carbs' as const, label: 'carbs', key: 'carbsG' as const, goal: day.goals.carbsG },
-      { gap: 'fats' as const, label: 'fats', key: 'fatsG' as const, goal: day.goals.fatsG },
+      {
+        gap: 'protein' as const,
+        label: 'protein',
+        key: 'proteinG' as const,
+        goal: day.goals.proteinG,
+      },
+      {
+        gap: 'carbs' as const,
+        label: 'carbs',
+        key: 'carbsG' as const,
+        goal: day.goals.carbsG,
+      },
+      {
+        gap: 'fats' as const,
+        label: 'fats',
+        key: 'fatsG' as const,
+        goal: day.goals.fatsG,
+      },
     ]
-      .map(entry => ({ ...entry, left: remaining[entry.key], share: entry.goal > 0 ? remaining[entry.key] / entry.goal : 0 }))
+      .map(entry => ({
+        ...entry,
+        left: remaining[entry.key],
+        share: entry.goal > 0 ? remaining[entry.key] / entry.goal : 0,
+      }))
       .filter(entry => entry.share >= 0.25 && entry.left > 0)
       .sort((a, b) => b.share - a.share)[0];
 
     const data = [...fits]
       .sort((a, b) =>
-        gaps ? b[gaps.key] / Math.max(1, b.calories) - a[gaps.key] / Math.max(1, a.calories) : 0,
+        gaps
+          ? b[gaps.key] / Math.max(1, b.calories) -
+            a[gaps.key] / Math.max(1, a.calories)
+          : 0,
       )
       .slice(0, 6)
       .map(food => ({
@@ -2700,7 +2803,10 @@ export const mockNutritionApi: NutritionApi = {
     return foodSuggestionsSchema.parse({
       date,
       remaining,
-      note: data.length === 0 ? 'Nothing in the library fits what is left of today.' : null,
+      note:
+        data.length === 0
+          ? 'Nothing in the library fits what is left of today.'
+          : null,
       data,
     });
   },
@@ -3192,10 +3298,20 @@ export const mockContentApi: ContentApi = {
     await delay();
     return { ok: true };
   },
+  // The layout an untouched panel serves: the demo has no operator to move a block.
+  async homeLayout() {
+    await delay();
+    return DEFAULT_APP_HOME_LAYOUT;
+  },
   // Nor is a pop-up: the demo opens on Home with nothing in the way.
   async popups() {
     await delay();
-    return { mode: 'carousel', autoAdvanceSeconds: 5, resumeAfterMinutes: 30, popups: [] };
+    return {
+      mode: 'carousel',
+      autoAdvanceSeconds: 5,
+      resumeAfterMinutes: 30,
+      popups: [],
+    };
   },
   async popupAction() {
     await delay();
@@ -3539,7 +3655,9 @@ export const mockActivityApi: ActivityApi = {
     // What the phone counted as steps: the sensor's total less what the
     // vehicle gate held back (A29), which is in no minute and in nothing
     // the phone showed.
-    const counted = Math.round(num(payload.deviceSteps) - num(payload.gatedSteps));
+    const counted = Math.round(
+      num(payload.deviceSteps) - num(payload.gatedSteps),
+    );
     const gated = Math.max(0, Math.round(num(payload.gatedSteps)));
     const recovered = Math.round(num(payload.recoveredSteps));
     const flagged = Math.round(num(payload.suspectSteps));
@@ -3622,7 +3740,13 @@ export const mockActivityApi: ActivityApi = {
   async ingest(payload) {
     await delay();
     if (!currentUser) {
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     }
 
     const seen = mockIngested.get(payload.snapshot.payloadSha256);
@@ -4046,6 +4170,132 @@ let mockCart: {
 }[] = [];
 let mockWishlist: { itemId: string; addedAt: string }[] = [];
 let mockReviews: (Review & { userId: string })[] = [];
+/** What this member opened, newest first (RULES R21). */
+let mockViews: { itemId: string; at: string }[] = [];
+/**
+ * Questions about products (RULES R22): a few the team wrote, so a page
+ * has answers to show without a server, and whatever this member asks —
+ * which waits, since there is no team here to answer it.
+ */
+const MOCK_TEAM_QUESTIONS: readonly (ShopQuestion & { userId: null })[] = [
+  {
+    id: 'qst_tee_wash',
+    itemId: 'tee',
+    question: 'Can it go in the washing machine?',
+    authorName: 'VOKVE team',
+    askedAt: '2026-11-20T10:00:00.000Z',
+    answer: 'Yes — 30°C, inside out, and skip the dryer to keep the print sharp.',
+    answeredBy: 'VOKVE team',
+    answeredAt: '2026-11-20T10:00:00.000Z',
+    status: 'answered',
+    mine: false,
+    userId: null,
+  },
+  {
+    id: 'qst_tee_fit',
+    itemId: 'tee',
+    question: 'Is it a slim fit or a regular fit?',
+    authorName: 'Riya',
+    askedAt: '2026-11-22T08:30:00.000Z',
+    answer: 'Regular fit. If you like it close to the body, take one size down.',
+    answeredBy: 'VOKVE team',
+    answeredAt: '2026-11-22T12:00:00.000Z',
+    status: 'answered',
+    mine: false,
+    userId: null,
+  },
+  {
+    id: 'qst_bottle_cold',
+    itemId: 'steel-bottle',
+    question: 'How long does it keep water cold?',
+    authorName: 'Arjun',
+    askedAt: '2026-11-18T09:00:00.000Z',
+    answer: 'Around 24 hours cold and 12 hours hot, with the lid closed.',
+    answeredBy: 'VOKVE team',
+    answeredAt: '2026-11-18T15:00:00.000Z',
+    status: 'answered',
+    mine: false,
+    userId: null,
+  },
+];
+let mockQuestions: (ShopQuestion & { userId: string | null })[] =
+  MOCK_TEAM_QUESTIONS.map(row => ({ ...row }));
+/** The banners an operator might put on a product page (RULES R21). */
+const MOCK_BANNERS: readonly (ShopBanner & { departments: string[] })[] = [
+  {
+    id: 'bnr_welcome',
+    kind: 'offer',
+    imageUrl: null,
+    title: '10% off your first order',
+    subtitle: 'Up to ₹150 on orders of ₹499 or more',
+    ctaLabel: 'Shop now',
+    couponCode: 'WELCOME10',
+    link: 'shop',
+    tone: 'brand',
+    departments: [],
+  },
+  {
+    id: 'bnr_fit50',
+    kind: 'offer',
+    imageUrl: null,
+    title: '₹50 off orders of ₹799+',
+    subtitle: 'Use it up to three times',
+    ctaLabel: null,
+    couponCode: 'FIT50',
+    link: null,
+    tone: 'success',
+    departments: [],
+  },
+  {
+    id: 'bnr_kids',
+    kind: 'promotion',
+    imageUrl: null,
+    title: 'Kids sports week',
+    subtitle: 'Balls, rackets and goggles for the little ones',
+    ctaLabel: 'See Kids',
+    couponCode: null,
+    link: 'department:kids',
+    tone: 'dark',
+    departments: [],
+  },
+  {
+    id: 'bnr_walk',
+    kind: 'promotion',
+    imageUrl: null,
+    title: 'Walk more, pay less',
+    subtitle: 'Every step earns coins you can spend here',
+    ctaLabel: null,
+    couponCode: null,
+    link: 'wallet',
+    tone: 'accent',
+    departments: [],
+  },
+];
+/** The product page's parts, as the server ships them (⚙ `productPage.sections`). */
+const MOCK_PRODUCT_SECTIONS = [
+  { id: 'offers', title: null },
+  { id: 'delivery', title: 'Delivery details' },
+  { id: 'details', title: 'Product highlights' },
+  { id: 'priceDetails', title: 'Price details' },
+  { id: 'similar', title: 'Similar products' },
+  { id: 'ads', title: null },
+  { id: 'reviews', title: 'Ratings & reviews' },
+  { id: 'questions', title: 'Questions & answers' },
+  { id: 'promotions', title: null },
+  { id: 'moreForYou', title: 'More products for you' },
+  { id: 'recommended', title: 'Recommended for you' },
+  { id: 'recentlyViewed', title: 'Recently viewed' },
+] as const;
+/**
+ * The mock's sponsored products (D-130): the featured shelf's first two,
+ * drawn as their own ads, shown everywhere the server would show them.
+ */
+const MOCK_AD_ITEMS = ['tee', 'yoga-mat'] as const;
+const MOCK_AD_LABEL = 'Sponsored';
+
+/** The photos members attached to reviews, by id, as data URLs (D-130). */
+let mockReviewPhotos: Record<string, string> = {};
+
 /**
  * The mock's own wallet balance for purchases, seeded from the ledger the
  * first time it is needed. Null until then so a sign-out resets it with the
@@ -4357,6 +4607,22 @@ const notFound = (what: string) =>
  * "popular" order; price and newest sorts reorder it, and a cursor is where
  * the last page ended — the same opaque `offset:` the server hands out.
  */
+/** The mock's sponsored products, each its product drawn as the ad (D-130). */
+function mockAds(): ShopAd[] {
+  return MOCK_AD_ITEMS.map(id => shopItems.find(entry => entry.id === id))
+    .filter((entry): entry is ShopItem => Boolean(entry && entry.inStock))
+    .map(entry => ({
+      id: `ad_${entry.id}`,
+      imageUrl: null,
+      title: null,
+      subtitle: null,
+      ctaLabel: 'Shop now',
+      link: `product:${entry.id}`,
+      tone: 'brand' as const,
+      item: withStock(entry),
+    }));
+}
+
 export const mockShopApi: ShopApi = {
   /**
    * The same weighting the server applies (RULES R19), against the mock's
@@ -4421,10 +4687,18 @@ export const mockShopApi: ShopApi = {
           .toLowerCase()
           .includes(word),
       );
+    // Where an item is listed, not only where it is filed (D-127).
+    const listed = (item: (typeof shopItems)[number]) =>
+      shopPlacesOf(item).some(
+        place =>
+          (!query.category || place.category === query.category) &&
+          (!query.subcategory || place.subcategory === query.subcategory),
+      );
     let rows = shopItems
-      .filter(item => !query.category || item.category === query.category)
+      .filter(listed)
       .filter(
-        item => !query.subcategory || item.subcategory === query.subcategory,
+        item =>
+          !query.department || item.departments.includes(query.department),
       )
       .filter(item => !query.deals || item.isDeal)
       .filter(item => !query.featured || item.featured)
@@ -4467,34 +4741,49 @@ export const mockShopApi: ShopApi = {
   },
   async categories() {
     await delay();
-    // The four the shop opened with, as the server describes them: a label
-    // and a glyph per shelf, since the real shelves are rows an operator
-    // writes and the app draws whatever it is sent.
-    const shelves = [
-      { category: 'clothing', label: 'Clothes', icon: 'shirt' },
-      { category: 'gym', label: 'Gym', icon: 'dumbbell' },
-      { category: 'sports', label: 'Sports', icon: 'trophy' },
-      { category: 'accessories', label: 'Accessories', icon: 'watch' },
-    ] as const;
-    return shelves.map(({ category, label, icon }, index) => {
-      const mine = shopItems.filter(item => item.category === category);
+    // The tree as the backend seeds it (D-127): a label and a glyph per
+    // shelf and department, since the real ones are rows an operator
+    // writes and the app draws whatever it is sent. Counts are of where an
+    // item is listed, the way the server counts them.
+    const categories = shopShelves.map((shelf, index) => {
+      const mine = shopItems.filter(item =>
+        shopPlacesOf(item).some(place => place.category === shelf.category),
+      );
       const subcategories: { name: string; count: number }[] = [];
       for (const item of mine) {
-        if (!item.subcategory) continue;
-        const found = subcategories.find(sc => sc.name === item.subcategory);
-        if (found) found.count += 1;
-        else subcategories.push({ name: item.subcategory, count: 1 });
+        for (const place of shopPlacesOf(item)) {
+          if (place.category !== shelf.category || !place.subcategory) continue;
+          const found = subcategories.find(sc => sc.name === place.subcategory);
+          if (found) found.count += 1;
+          else subcategories.push({ name: place.subcategory, count: 1 });
+        }
       }
-      return {
-        category,
-        label,
-        icon,
+      return shopCategorySummarySchema.parse({
+        category: shelf.category,
+        label: shelf.label,
+        icon: shelf.icon,
         sort: index + 1,
+        department: shelf.department,
         count: mine.length,
         inStock: mine.filter(item => (mockStock.get(item.id) ?? 0) > 0).length,
         subcategories,
-      };
+      });
     });
+    const departments = shopDepartmentRows.map((row, index) =>
+      shopDepartmentSummarySchema.parse({
+        ...row,
+        sort: index + 1,
+        count: shopItems.filter(item =>
+          item.departments.includes(row.department),
+        ).length,
+        categories: categories
+          .filter(
+            shelf => shelf.department === row.department && shelf.count > 0,
+          )
+          .map(shelf => shelf.category),
+      }),
+    );
+    return { categories, departments };
   },
   async config() {
     await delay();
@@ -4534,12 +4823,24 @@ export const mockShopApi: ShopApi = {
           : null,
       summary: { ...ratingOf(itemId), histogram },
       mine: all.find(r => r.mine) ?? null,
+      // The mock publishes photos at once, so the strip is every photo.
+      photos: all.flatMap(r =>
+        r.photos.map(photo => ({ url: photo.url, reviewId: r.id })),
+      ),
+      photoCount: all.reduce((sum, r) => sum + r.photos.length, 0),
+      photoRules: { max: 5, maxKb: 1024, needsApproval: false },
     };
   },
   async writeReview(itemId, input) {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     if (!shopItems.some(entry => entry.id === itemId))
       throw notFound('That item');
     if (input.body.trim().length < 10) {
@@ -4570,6 +4871,16 @@ export const mockShopApi: ShopApi = {
       authorName: currentUser.name?.trim().split(/\s+/)[0] || 'A VOKVE member',
       verified: bought,
       mine: true,
+      photos:
+        input.photos === undefined
+          ? existing?.photos ?? []
+          : input.photos
+              .filter(id => mockReviewPhotos[id])
+              .map(id => ({
+                id,
+                url: mockReviewPhotos[id],
+                status: 'approved' as const,
+              })),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -4583,6 +4894,228 @@ export const mockShopApi: ShopApi = {
       r => !(r.itemId === itemId && r.userId === currentUser?.id),
     );
     if (mockReviews.length === before) throw notFound('Your review');
+    return { ok: true };
+  },
+  /**
+   * The same rules the server applies (RULES R21), against the mock's own
+   * catalogue: similar by where things are listed and how close the price
+   * is, then the shop's best sellers, then the member's picks — no product
+   * on two of those three shelves — and what they opened lately.
+   */
+  async related(itemId) {
+    await delay();
+    const item = shopItems.find(entry => entry.id === itemId);
+    if (!item) throw notFound('That item');
+    const limit = 10;
+    const places = shopPlacesOf(item);
+    const shelves = new Set(places.map(place => place.category));
+    const subs = new Set(
+      places
+        .filter(place => place.subcategory)
+        .map(place => `${place.category}/${place.subcategory}`),
+    );
+    const others = shopItems.filter(entry => entry.id !== itemId);
+    const similar = others
+      .map(entry => {
+        const theirs = shopPlacesOf(entry);
+        let score = 0;
+        if (theirs.some(p => subs.has(`${p.category}/${p.subcategory}`)))
+          score += 6;
+        if (theirs.some(p => shelves.has(p.category))) score += 3;
+        if (entry.departments.some(d => item.departments.includes(d)))
+          score += 1;
+        score +=
+          2 *
+          Math.max(
+            0,
+            1 - Math.abs(entry.price - item.price) / Math.max(item.price, 1),
+          );
+        return { entry, score };
+      })
+      .filter(row => row.score >= 3)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map(row => row.entry);
+    const taken = new Set([itemId, ...similar.map(entry => entry.id)]);
+    const moreForYou = others
+      .filter(entry => !taken.has(entry.id))
+      .filter(entry => entry.departments.some(d => item.departments.includes(d)))
+      .slice(0, limit);
+    for (const entry of moreForYou) taken.add(entry.id);
+    const picks = (await mockShopApi.suggestions()).data;
+    const recommended = picks
+      .map(pick => shopItems.find(entry => entry.id === pick.itemId))
+      .filter((entry): entry is ShopItem => Boolean(entry))
+      .filter(entry => !taken.has(entry.id))
+      .slice(0, limit);
+    const recentlyViewed = mockViews
+      .filter(view => view.itemId !== itemId)
+      .map(view => shopItems.find(entry => entry.id === view.itemId))
+      .filter((entry): entry is ShopItem => Boolean(entry))
+      .slice(0, limit);
+    mockViews = [
+      { itemId, at: new Date().toISOString() },
+      ...mockViews.filter(view => view.itemId !== itemId),
+    ].slice(0, 40);
+    const banner = ({ departments: _aim, ...row }: (typeof MOCK_BANNERS)[number]) => row;
+    return productRelatedSchema.parse({
+      sections: MOCK_PRODUCT_SECTIONS,
+      bannerSeconds: 4,
+      offers: MOCK_BANNERS.filter(row => row.kind === 'offer').map(banner),
+      promotions: MOCK_BANNERS.filter(row => row.kind === 'promotion').map(
+        banner,
+      ),
+      similar: similar.map(withStock),
+      moreForYou: moreForYou.map(withStock),
+      recommended: recommended.map(withStock),
+      recentlyViewed: recentlyViewed.map(withStock),
+      questionsShown: 3,
+      reviewsShown: 2,
+      ads: mockAds().filter(ad => ad.item?.id !== itemId),
+      adLabel: MOCK_AD_LABEL,
+    });
+  },
+  async tapBanner() {
+    await delay();
+    return { ok: true };
+  },
+  /** The server's rules at its defaults (D-130): 4–7 days, the company sells it, the item's own returns. */
+  async delivery(itemId, addressId) {
+    await delay();
+    const item = shopItems.find(entry => entry.id === itemId);
+    if (!item) throw notFound('That item');
+    const sorted = [...mockAddresses].sort(
+      (a, b) => Number(b.isDefault) - Number(a.isDefault),
+    );
+    const address =
+      (addressId ? sorted.find(entry => entry.id === addressId) : undefined) ??
+      sorted[0] ??
+      null;
+    const day = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString();
+    const days = item.returnDays ?? 7;
+    return productDeliverySchema.parse({
+      address,
+      window: { from: day(4), to: day(7) },
+      zone: null,
+      seller: item.seller
+        ? { name: item.seller, note: 'Packed and shipped by VOKVE' }
+        : null,
+      returns: {
+        days,
+        note:
+          days > 0
+            ? 'Easy returns within 7 days (as per policy).'
+            : 'This item cannot be returned once delivered.',
+      },
+      warranty: item.warranty,
+    });
+  },
+  async ads(query) {
+    await delay();
+    return shopAdsSchema.parse({
+      ads: query.placement === 'search' && !query.q ? [] : mockAds(),
+      label: MOCK_AD_LABEL,
+      every: 6,
+      seconds: 5,
+    });
+  },
+  async uploadReviewPhoto(itemId, photo) {
+    await delay();
+    if (!shopItems.some(entry => entry.id === itemId))
+      throw notFound('That item');
+    const id = nextId('rvp');
+    mockReviewPhotos = {
+      ...mockReviewPhotos,
+      [id]: `data:${photo.contentType};base64,${photo.data}`,
+    };
+    return { id, url: mockReviewPhotos[id] };
+  },
+  async questions(itemId, query = {}) {
+    await delay();
+    if (!shopItems.some(entry => entry.id === itemId))
+      throw notFound('That item');
+    const readerId = currentUser?.id ?? null;
+    const offset = query.cursor
+      ? Number(query.cursor.replace(/^offset:/, '')) || 0
+      : 0;
+    const limit = query.limit ?? 10;
+    const answered = mockQuestions
+      .filter(row => row.itemId === itemId && row.status === 'answered')
+      .sort((a, b) => (b.answeredAt ?? '').localeCompare(a.answeredAt ?? ''));
+    const mine =
+      offset === 0 && readerId
+        ? mockQuestions.filter(
+            row =>
+              row.itemId === itemId &&
+              row.userId === readerId &&
+              row.status !== 'answered',
+          )
+        : [];
+    const page = answered.slice(offset, offset + limit);
+    return {
+      data: [...mine, ...page].map(({ userId, ...row }) => ({
+        ...row,
+        mine: Boolean(readerId && userId === readerId),
+      })),
+      nextCursor:
+        offset + page.length < answered.length
+          ? `offset:${offset + page.length}`
+          : null,
+      total: answered.length,
+    };
+  },
+  async askQuestion(itemId, question) {
+    await delay();
+    if (!currentUser)
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
+    if (!shopItems.some(entry => entry.id === itemId))
+      throw notFound('That item');
+    const words = question.trim();
+    if (words.length < 10) {
+      throw new ApiError(
+        'validation',
+        'Ask in a sentence — at least 10 characters.',
+        422,
+        { question: 'Ask in a sentence — at least 10 characters.' },
+      );
+    }
+    const row: ShopQuestion & { userId: string } = {
+      id: nextId('qst'),
+      itemId,
+      question: words,
+      authorName: currentUser.name?.trim().split(/\s+/)[0] || 'A VOKVE member',
+      askedAt: new Date().toISOString(),
+      answer: null,
+      answeredBy: null,
+      answeredAt: null,
+      status: 'pending',
+      mine: true,
+      userId: currentUser.id,
+    };
+    mockQuestions = [row, ...mockQuestions];
+    const shown: ShopQuestion & { userId?: string } = { ...row };
+    delete shown.userId;
+    return shown;
+  },
+  async deleteQuestion(itemId, questionId) {
+    await delay();
+    const before = mockQuestions.length;
+    mockQuestions = mockQuestions.filter(
+      row =>
+        !(
+          row.id === questionId &&
+          row.itemId === itemId &&
+          row.userId === currentUser?.id
+        ),
+    );
+    if (mockQuestions.length === before) throw notFound('Your question');
     return { ok: true };
   },
 };
@@ -4749,7 +5282,18 @@ function quoteFor(
     );
     const shippingCoins = mockCoinsFor(shipping);
     const totalCoins = goodsCoins - discountCoins + shippingCoins;
+    // The list prices in coins, as the server works them out (D-130).
+    const mrpCoins = priced.reduce(
+      (sum, l) =>
+        sum +
+        (l.item.mrp !== null && l.item.mrp > l.item.price
+          ? Math.round((mockCoinsFor(l.item.price) * l.item.mrp) / l.item.price)
+          : mockCoinsFor(l.item.price)) *
+          l.quantity,
+      0,
+    );
     inCoins = {
+      mrp: Math.max(mrpCoins, goodsCoins),
       goods: goodsCoins,
       discount: discountCoins,
       shipping: shippingCoins,
@@ -4979,7 +5523,13 @@ export const mockCheckoutApi: CheckoutApi = {
   async place(payload) {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     const address = mockAddresses.find(entry => entry.id === payload.addressId);
     if (!address) {
       throw new ApiError(
@@ -5696,7 +6246,13 @@ function contactChallenge(
   purpose: 'change_email' | 'change_phone',
 ): VerificationChallenge {
   if (!currentUser)
-    throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+    throw new ApiError(
+      'unauthorized',
+      'Your session has expired.',
+      401,
+      null,
+      'UNAUTHORIZED',
+    );
   const id = nextId('ver');
   const pending: PendingSignUp = {
     payload: {
@@ -5915,14 +6471,22 @@ const MOCK_GUIDE: AppGuide = {
 };
 
 /** The mock member signed up with a password; no provider starts connected. */
-const mockLinked: Record<SignInProvider, boolean> = { google: false, apple: false, facebook: false };
+const mockLinked: Record<SignInProvider, boolean> = {
+  google: false,
+  apple: false,
+  facebook: false,
+};
 
 function mockConfirmWith(): DeletionConfirmation {
   return mockLinked.apple ? 'apple' : 'password';
 }
 
 function mockSignInMethods(): SignInMethods {
-  const ways = 1 + Number(mockLinked.google) + Number(mockLinked.apple) + Number(mockLinked.facebook);
+  const ways =
+    1 +
+    Number(mockLinked.google) +
+    Number(mockLinked.apple) +
+    Number(mockLinked.facebook);
   return {
     password: true,
     confirmChangesWith: 'password',
@@ -5938,7 +6502,13 @@ export const mockAccountApi: AccountApi = {
   async profile() {
     await delay();
     if (!currentUser)
-      throw new ApiError('unauthorized', 'Your session has expired.', 401, null, 'UNAUTHORIZED');
+      throw new ApiError(
+        'unauthorized',
+        'Your session has expired.',
+        401,
+        null,
+        'UNAUTHORIZED',
+      );
     return mockProfile();
   },
   async privacy() {
@@ -6025,7 +6595,9 @@ export const mockAccountApi: AccountApi = {
     const onFile = currentUser?.phone ?? null;
     if (onFile && onFile !== phone && password !== MOCK_CURRENT_PASSWORD) {
       throw new ApiError('validation', 'Check the highlighted fields.', 422, {
-        password: password ? 'That is not your password.' : 'Enter your password to change your number.',
+        password: password
+          ? 'That is not your password.'
+          : 'Enter your password to change your number.',
       });
     }
     return { ok: true as const };
@@ -6038,7 +6610,11 @@ export const mockAccountApi: AccountApi = {
   async verifyPhone({ idToken }) {
     await delay();
     if (!idToken) {
-      throw new ApiError('unauthorized', 'That number could not be confirmed. Please send a new code.', 401);
+      throw new ApiError(
+        'unauthorized',
+        'That number could not be confirmed. Please send a new code.',
+        401,
+      );
     }
     currentUser = currentUser ?? makeUser();
     currentUser = {
@@ -6054,26 +6630,49 @@ export const mockAccountApi: AccountApi = {
   },
   async connectGoogle(idToken) {
     await delay();
-    if (!idToken) throw new ApiError('unauthorized', 'That Google sign-in could not be verified.', 401);
+    if (!idToken)
+      throw new ApiError(
+        'unauthorized',
+        'That Google sign-in could not be verified.',
+        401,
+      );
     mockLinked.google = true;
     return mockSignInMethods();
   },
   async connectApple({ idToken, nonce }) {
     await delay();
-    if (!idToken || !nonce) throw new ApiError('unauthorized', 'That Apple sign-in could not be verified.', 401);
+    if (!idToken || !nonce)
+      throw new ApiError(
+        'unauthorized',
+        'That Apple sign-in could not be verified.',
+        401,
+      );
     mockLinked.apple = true;
     return mockSignInMethods();
   },
   async connectFacebook(proof) {
     await delay();
-    if (!('accessToken' in proof ? proof.accessToken : proof.authenticationToken)) throw new ApiError('unauthorized', 'That Facebook sign-in could not be verified.', 401);
+    if (
+      !('accessToken' in proof ? proof.accessToken : proof.authenticationToken)
+    )
+      throw new ApiError(
+        'unauthorized',
+        'That Facebook sign-in could not be verified.',
+        401,
+      );
     mockLinked.facebook = true;
     return mockSignInMethods();
   },
   async connectIdentity(linkToken) {
     await delay();
     if (!linkToken) {
-      throw new ApiError('unknown', 'That sign-in has expired. Connect it again from Account → Security.', 410, null, 'IDENTITY_LINK_EXPIRED');
+      throw new ApiError(
+        'unknown',
+        'That sign-in has expired. Connect it again from Account → Security.',
+        410,
+        null,
+        'IDENTITY_LINK_EXPIRED',
+      );
     }
     mockLinked.apple = true;
     return mockSignInMethods();
@@ -6082,11 +6681,26 @@ export const mockAccountApi: AccountApi = {
   async disconnect(provider, apple) {
     await delay();
     if (provider === 'apple' && mockLinked.apple && !apple) {
-      throw new ApiError('validation', 'Confirm with Apple to disconnect it.', 422, { confirmWith: 'apple' }, 'CONFIRMATION_REQUIRED');
+      throw new ApiError(
+        'validation',
+        'Confirm with Apple to disconnect it.',
+        422,
+        { confirmWith: 'apple' },
+        'CONFIRMATION_REQUIRED',
+      );
     }
     const methods = mockSignInMethods();
-    if (!methods.providers.find(p => p.provider === provider)?.canDisconnect && mockLinked[provider]) {
-      throw new ApiError('unknown', 'That is the only way into this account. Set a password first — sign out and use Forgot password — so you can still sign in.', 409, null, 'LAST_SIGN_IN_METHOD');
+    if (
+      !methods.providers.find(p => p.provider === provider)?.canDisconnect &&
+      mockLinked[provider]
+    ) {
+      throw new ApiError(
+        'unknown',
+        'That is the only way into this account. Set a password first — sign out and use Forgot password — so you can still sign in.',
+        409,
+        null,
+        'LAST_SIGN_IN_METHOD',
+      );
     }
     mockLinked[provider] = false;
     return mockSignInMethods();
@@ -6117,14 +6731,24 @@ export const mockAccountApi: AccountApi = {
   },
   async deletion() {
     await delay();
-    return { ...mockDeletion, graceDays: MOCK_DELETION_GRACE_DAYS, confirmWith: mockConfirmWith() };
+    return {
+      ...mockDeletion,
+      graceDays: MOCK_DELETION_GRACE_DAYS,
+      confirmWith: mockConfirmWith(),
+    };
   },
   /** The server's proof rule (RULES O16): Apple wherever it is connected. */
   async scheduleDeletion({ password, apple, reason }) {
     await delay();
     if (mockConfirmWith() === 'apple') {
       if (!apple?.idToken || !apple.authorizationCode) {
-        throw new ApiError('validation', 'Confirm with Apple — it is how this account signs in.', 422, { confirmWith: 'apple' }, 'CONFIRMATION_REQUIRED');
+        throw new ApiError(
+          'validation',
+          'Confirm with Apple — it is how this account signs in.',
+          422,
+          { confirmWith: 'apple' },
+          'CONFIRMATION_REQUIRED',
+        );
       }
     } else if (password !== MOCK_CURRENT_PASSWORD) {
       throw new ApiError(
@@ -6143,12 +6767,20 @@ export const mockAccountApi: AccountApi = {
       ).toISOString(),
       reason: reason ?? null,
     };
-    return { ...mockDeletion, graceDays: MOCK_DELETION_GRACE_DAYS, confirmWith: mockConfirmWith() };
+    return {
+      ...mockDeletion,
+      graceDays: MOCK_DELETION_GRACE_DAYS,
+      confirmWith: mockConfirmWith(),
+    };
   },
   async cancelDeletion() {
     await delay();
     mockDeletion = { scheduledAt: null, purgeAt: null, reason: null };
-    return { ...mockDeletion, graceDays: MOCK_DELETION_GRACE_DAYS, confirmWith: mockConfirmWith() };
+    return {
+      ...mockDeletion,
+      graceDays: MOCK_DELETION_GRACE_DAYS,
+      confirmWith: mockConfirmWith(),
+    };
   },
 };
 
@@ -6325,7 +6957,8 @@ export const mockAppApi: AppApi = {
         notes: null,
       },
       minVersion: '1.0.0',
-      storeUrl: 'https://play.google.com/store/apps/details?id=com.vokve.fitness',
+      storeUrl:
+        'https://play.google.com/store/apps/details?id=com.vokve.fitness',
       title: 'A new VOKVE is out',
       message: `Version ${config.appVersion} is ready.`,
       actionLabel: 'Update now',
@@ -6347,7 +6980,8 @@ export const mockAppApi: AppApi = {
       minVersion: '1.0.0',
       updateRequired: false,
       updateAvailable: false,
-      storeUrl: 'https://play.google.com/store/apps/details?id=com.vokve.fitness',
+      storeUrl:
+        'https://play.google.com/store/apps/details?id=com.vokve.fitness',
       releaseNotes: [
         {
           version: config.appVersion,
@@ -6380,7 +7014,10 @@ export const mockAppApi: AppApi = {
 export const mockTelemetryApi: TelemetryApi = {
   async ackPush(ack) {
     await delay();
-    logger.debug('push', `Acked ${ack.type ?? 'a notification'} (${ack.state})`);
+    logger.debug(
+      'push',
+      `Acked ${ack.type ?? 'a notification'} (${ack.state})`,
+    );
     // Nothing to measure against: the mock backend never sent it.
     return { deliveryMs: null };
   },

@@ -237,12 +237,31 @@ export type RootStackParamList = {
    * the heading the params would otherwise produce.
    */
   ShopBrowse:
-    | { category?: ShopCategory; deals?: boolean; title?: string }
+    | {
+        /** Everything under one department — Men, Women, Kids, Sports (D-127). */
+        department?: string;
+        category?: ShopCategory;
+        /** Opens on one subcategory of `category`, still changeable on the page. */
+        subcategory?: string;
+        deals?: boolean;
+        title?: string;
+      }
     | undefined;
+  /**
+   * The shop's tree (D-127): departments down the side, each one's shelves
+   * and their subcategories beside it — the "All categories" page a
+   * retailer's app opens from its shop. Opens on `department`, or the first.
+   */
+  ShopCategories: { department?: string } | undefined;
   /** Search across the whole catalogue, opened from the shop's search field. */
   ShopSearch: undefined;
   /** One item in full — sizes, reviews, the basket and "Buy now". */
   ProductDetail: { id: string };
+  /**
+   * Everything the catalogue says about an item (D-130): specifications,
+   * description, warranty, who made it, who sells it and returns.
+   */
+  ProductAllDetails: { id: string };
   /** The basket. */
   Cart: undefined;
   /**
@@ -287,6 +306,10 @@ export type RootStackParamList = {
   Reviews: { itemId: string };
   /** Write or edit the reader's own review of an item. */
   WriteReview: { itemId: string };
+  /** Every answered question about an item, and the reader's own (RULES R22). */
+  ProductQuestions: { itemId: string };
+  /** Ask the shop about an item; the team answers from the panel. */
+  AskQuestion: { itemId: string };
   /**
    * The profile form. `focus` opens it scrolled to one field — what the
    * completeness card's rows lead to.

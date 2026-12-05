@@ -3,21 +3,28 @@ import { StyleSheet } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { useTheme } from '../../theme';
 import { withAlpha } from '../../utils/color';
-import type { ShopCategory } from '../../types/models';
+import { moderateScale } from '../../theme/responsive';
 import { VStack } from '../layout/Stack';
+import { AppImage } from '../media/AppImage';
 import { AppText } from '../ui/AppText';
 import { IconBadge } from '../ui/IconBadge';
 import { Pressable } from '../form/Pressable';
 
+/** A tile's photo disc — the same footprint as the glyph's, a touch larger. */
+const PHOTO = moderateScale(52);
+
 interface Props {
-  category: ShopCategory;
+  /** The slug pressed with: a shelf's, or a department's (D-127). */
+  category: string;
   label: string;
   icon: LucideIcon;
   /** Colours the disc, the wash behind the tile and its edge. Pass a theme colour. */
   tint: string;
   /** How many rewards the category holds right now. */
   count: number;
-  onPress: (category: ShopCategory) => void;
+  /** The operator's photo for it; drawn as a disc in place of the glyph (D-127). */
+  imageUrl?: string | null;
+  onPress: (category: string) => void;
 }
 
 /**
@@ -29,7 +36,7 @@ interface Props {
  * Lifestyle is worth a look before they tap it.
  */
 export const ShopCategoryTile = memo(
-  ({ category, label, icon, tint, count, onPress }: Props) => {
+  ({ category, label, icon, tint, count, imageUrl = null, onPress }: Props) => {
     const { isDark } = useTheme();
     const handlePress = useCallback(
       () => onPress(category),
@@ -59,7 +66,18 @@ export const ShopCategoryTile = memo(
             },
           ]}
         >
-          <IconBadge icon={icon} tint={tint} size={44} />
+          {imageUrl ? (
+            <AppImage
+              uri={imageUrl}
+              width={PHOTO}
+              height={PHOTO}
+              radius="pill"
+              resizeMode="cover"
+              fallback={<IconBadge icon={icon} tint={tint} size={44} />}
+            />
+          ) : (
+            <IconBadge icon={icon} tint={tint} size={44} />
+          )}
 
           <VStack align="center" gap="xxs">
             <AppText variant="bodyStrong" center numberOfLines={1}>

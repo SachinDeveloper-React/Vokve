@@ -13,10 +13,15 @@ import {
 } from '../../components/disclosure/OptionSheet';
 import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { VStack } from '../../components/layout/Stack';
-import { presentationOf } from '../../components/shop/categories';
+import {
+  presentationOf,
+  shopCategoriesOf,
+  trailOf,
+} from '../../components/shop/categories';
 import {
   SORT_LABEL,
   ShopBrowseToolbar,
+  type BrowseChip,
 } from '../../components/shop/ShopBrowseToolbar';
 import {
   NO_FILTERS,
@@ -25,14 +30,21 @@ import {
   type ShopFilters,
 } from '../../components/shop/ShopFilterSheet';
 import { ShopItemCard } from '../../components/shop/ShopItemCard';
+import {
+  GridAd,
+  withAds,
+  type ShopGridRow,
+} from '../../components/shop/SponsoredAd';
+import { useOpenShopLink } from '../../components/shop/useOpenShopLink';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Screen } from '../../components/ui/Screen';
 import { useCatalogue } from '../../hooks/useCatalogue';
+import { useShopAds } from '../../hooks/useShopAds';
 import { useCoinBalance } from '../../stores/coinsStore';
-import { useShopCategories } from '../../stores/shopStore';
+import { useShopCategories, useShopDepartments } from '../../stores/shopStore';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import type { ShopItem, ShopSort } from '../../types/models';
 import type { RootStackScreenProps } from '../../types/navigation';
@@ -50,6 +62,12 @@ const makeStyles = ({ spacing }: ThemeShape) =>
     },
     empty: { paddingVertical: spacing.xl },
   });
+
+/** An ad takes the whole row of the two-across grid. */
+const spanAds = (layout: { span?: number }, row: ShopGridRow) => {
+  if (row.kind === 'ad') layout.span = 2;
+};
+const rowType = (row: ShopGridRow) => row.kind;
 
 const SORTS: readonly ShopSort[] = [
   'popular',
@@ -77,11 +95,23 @@ export const ShopBrowseScreen = () => {
   const route = useRoute<RootStackScreenProps<'ShopBrowse'>['route']>();
   const balance = useCoinBalance();
   const summaries = useShopCategories();
+  const departments = useShopDepartments();
 
-  const category = route.params?.category;
+  /**
+   * A department page (D-127) narrows by its shelves; a shelf page by its
+   * subcategories. One row of chips either way — the tree's next level
+   * down — so the page is never two rows of chips deep.
+   */
+  const department = route.params?.category
+    ? undefined
+    : route.params?.department;
+  const [shelf, setShelf] = useState<string | null>(null);
+  const category = route.params?.category ?? shelf ?? undefined;
   const deals = route.params?.deals === true;
 
-  const [subcategory, setSubcategory] = useState<string | null>(null);
+  const [subcategory, setSubcategory] = useState<string | null>(
+    route.params?.subcategory ?? null,
+  );
   const [sort, setSort] = useState<ShopSort>('popular');
   const [filters, setFilters] = useState<ShopFilters>(NO_FILTERS);
   const [isSortOpen, setSortOpen] = useState(false);
@@ -90,6 +120,7 @@ export const ShopBrowseScreen = () => {
 
   const query = useMemo(
     () => ({
+      department,
       category,
       deals: deals || filters.deals || undefined,
       subcategory: subcategory ?? undefined,
@@ -99,29 +130,71 @@ export const ShopBrowseScreen = () => {
       maxPrice: filters.maxPrice,
       minRating: filters.minRating,
     }),
-    [category, deals, filters, sort, subcategory],
+    [category, deals, department, filters, sort, subcategory],
+  );
+  const adsQuery = useMemo(
+    () => ({ placement: 'browse' as const, department, category }),
+    [category, department],
   );
   const catalogue = useCatalogue(query);
 
   // The shelf's own label and glyph, as the server sent them: a page
   // opened on a shelf added last week has a title either way.
-  const presentation = category ? presentationOf(category, summaries) : null;
+  const pageShelf = route.params?.category;
+  const presentation = pageShelf ? presentationOf(pageShelf, summaries) : null;
+  const departmentLabel = department
+    ? departments?.find(entry => entry.department === department)?.label
+    : undefined;
   const title =
     route.params?.title ??
-    (deals ? "Today's deals" : presentation?.label ?? 'All rewards');
-  const subtitle =
+    (deals
+      ? "Today's deals"
+      : departmentLabel ?? presentation?.label ?? 'All rewards');
+  // Where this page sits — "Men › Clothing" — so two shelves both called
+  // Clothing are never mistaken for each other.
+  const trail = pageShelf ? trailOf(pageShelf, summaries, departments) : [];
+  const counted =
     catalogue.total === null
-      ? ' '
+      ? null
       : `${catalogue.total} ${catalogue.total === 1 ? 'reward' : 'rewards'}${
           inStockOnly ? ' in stock' : ''
         }`;
-  const subcategories = useMemo(
-    () =>
-      category
-        ? summaries?.find(entry => entry.category === category)
-            ?.subcategories ?? []
-        : [],
-    [category, summaries],
+  const subtitle =
+    [trail.length > 1 ? trail.join(' › ') : null, counted]
+      .filter(Boolean)
+      .join(' · ') || ' ';
+  const chips = useMemo<BrowseChip[]>(() => {
+    if (pageShelf) {
+      return (
+        summaries
+          ?.find(entry => entry.category === pageShelf)
+          ?.subcategories.map(sub => ({
+            value: sub.name,
+            label: sub.name,
+            count: sub.count,
+          })) ?? []
+      );
+    }
+    if (department) {
+      const under = (summaries ?? []).filter(
+        entry => entry.department === department && entry.count > 0,
+      );
+      const labels = shopCategoriesOf(under);
+      return under.map((entry, index) => ({
+        value: entry.category,
+        label: labels[index].label,
+        count: entry.count,
+      }));
+    }
+    return [];
+  }, [department, pageShelf, summaries]);
+  const chip = pageShelf ? subcategory : department ? shelf : null;
+  const onChangeChip = useCallback(
+    (value: string | null) => {
+      if (pageShelf) setSubcategory(value);
+      else setShelf(value);
+    },
+    [pageShelf],
   );
 
   const onPressBack = useCallback(() => {
@@ -159,15 +232,26 @@ export const ShopBrowseScreen = () => {
     [],
   );
 
-  const renderItem = useCallback<ListRenderItem<ShopItem>>(
-    ({ item }) => (
-      <View style={styles.cell}>
-        <ShopItemCard item={item} onPress={onOpenItem} fill />
-      </View>
-    ),
-    [onOpenItem, styles.cell],
+  // Sponsored products every few rows (D-130), across both columns.
+  const ads = useShopAds(adsQuery);
+  const onPressAd = useOpenShopLink();
+  const rows = useMemo(
+    () => withAds(catalogue.items, ads?.ads, ads?.every ?? 0),
+    [ads, catalogue.items],
   );
-  const keyExtractor = useCallback((item: ShopItem) => item.id, []);
+  const adLabel = ads?.label ?? 'Sponsored';
+  const renderItem = useCallback<ListRenderItem<ShopGridRow>>(
+    ({ item: row }) =>
+      row.kind === 'ad' ? (
+        <GridAd ad={row.ad} label={adLabel} onPress={onPressAd} />
+      ) : (
+        <View style={styles.cell}>
+          <ShopItemCard item={row.item} onPress={onOpenItem} fill />
+        </View>
+      ),
+    [adLabel, onOpenItem, onPressAd, styles.cell],
+  );
+  const keyExtractor = useCallback((row: ShopGridRow) => row.key, []);
 
   const header = useMemo(
     () => (
@@ -179,9 +263,9 @@ export const ShopBrowseScreen = () => {
           subtitle={subtitle}
         />
         <ShopBrowseToolbar
-          subcategories={subcategories}
-          subcategory={subcategory}
-          onChangeSubcategory={setSubcategory}
+          chips={chips}
+          chip={chip}
+          onChangeChip={onChangeChip}
           sort={sort}
           onPressSort={openSort}
           inStockOnly={inStockOnly}
@@ -200,8 +284,9 @@ export const ShopBrowseScreen = () => {
       openSort,
       sort,
       styles.header,
-      subcategories,
-      subcategory,
+      chips,
+      chip,
+      onChangeChip,
       subtitle,
       title,
       toggleInStock,
@@ -289,10 +374,12 @@ export const ShopBrowseScreen = () => {
   return (
     <Screen edges={['top']}>
       <FlashList
-        data={catalogue.items}
+        data={rows}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         numColumns={2}
+        getItemType={rowType}
+        overrideItemLayout={spanAds}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={footer}

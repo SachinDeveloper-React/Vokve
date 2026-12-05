@@ -669,13 +669,26 @@ describe('the shop, orders and addresses', () => {
   });
 
   test('describes each shelf with counts and subcategories', async () => {
-    const shelves = await mockShopApi.categories();
-    expect(shelves.map(s => s.category)).toEqual([
+    const { categories: shelves, departments } = await mockShopApi.categories();
+    expect(shelves.slice(0, 4).map(s => s.category)).toEqual([
       'clothing',
       'gym',
       'sports',
       'accessories',
     ]);
+    // The shelves the shop opened with hang under Sports; the standard
+    // tree's own shelves under Men, Women and Kids (D-127).
+    expect(departments.map(d => d.department)).toEqual([
+      'men',
+      'women',
+      'kids',
+      'sports',
+    ]);
+    const menClothing = shelves.find(s => s.category === 'men-clothing')!;
+    expect(menClothing.department).toBe('men');
+    expect(
+      menClothing.subcategories.find(sub => sub.name === 'T-shirts'),
+    ).toEqual({ name: 'T-shirts', count: 2 });
     const clothing = shelves.find(s => s.category === 'clothing')!;
     expect(clothing.count).toBe(8);
     expect(clothing.subcategories[0]).toEqual({ name: 'T-shirts', count: 2 });
@@ -928,7 +941,11 @@ describe('the shop, orders and addresses', () => {
     );
 
     expect(quote).toMatchObject({ paymentMode: 'coins', payable: 0 });
-    expect(quote.inCoins).toMatchObject({ goods: 1_396, shipping: 196, total: 1_592 });
+    expect(quote.inCoins).toMatchObject({
+      goods: 1_396,
+      shipping: 196,
+      total: 1_592,
+    });
     // The line carries the goods' coins; the delivery coins are the order's.
     expect(quote.lines[0]).toMatchObject({
       coinsUsed: 1_396,
@@ -1331,5 +1348,56 @@ describe('mock streak day', () => {
       const second = await mockStreakApi.dayEvents(today, first.nextCursor!, 1);
       expect(second.data[0].id).not.toBe(first.data[0].id);
     }
+  });
+});
+
+describe('mock product page (RULES R21, R22)', () => {
+  beforeEach(async () => {
+    await mockAuthApi.signIn('a@b.com', 'secret');
+  });
+
+  test('fills the shelves without repeating a product, and remembers what was opened', async () => {
+    await mockShopApi.related('hoodie');
+    const page = await mockShopApi.related('tee');
+
+    expect(page.sections.map(row => row.id)).toContain('details');
+    expect(page.offers.length).toBeGreaterThan(0);
+    expect(page.similar[0].id).toBe('tank-top');
+    const shelves = [
+      ...page.similar,
+      ...page.moreForYou,
+      ...page.recommended,
+    ].map(item => item.id);
+    expect(new Set(shelves).size).toBe(shelves.length);
+    expect(shelves).not.toContain('tee');
+    expect(page.recentlyViewed.map(item => item.id)).toEqual(['hoodie']);
+  });
+
+  test('a question waits for the team, seen only by its asker, and can be taken down', async () => {
+    const before = await mockShopApi.questions('tee');
+    expect(before.total).toBeGreaterThan(0);
+    expect(before.data.every(row => row.status === 'answered')).toBe(true);
+
+    await expect(mockShopApi.askQuestion('tee', 'Why?')).rejects.toMatchObject({
+      status: 422,
+    });
+    const asked = await mockShopApi.askQuestion(
+      'tee',
+      'Does it shrink after a wash?',
+    );
+    expect(asked).toMatchObject({
+      status: 'pending',
+      mine: true,
+      answer: null,
+    });
+
+    const after = await mockShopApi.questions('tee');
+    expect(after.data[0].id).toBe(asked.id);
+    expect(after.total).toBe(before.total);
+
+    await mockShopApi.deleteQuestion('tee', asked.id);
+    expect(
+      (await mockShopApi.questions('tee')).data.map(row => row.id),
+    ).not.toContain(asked.id);
   });
 });

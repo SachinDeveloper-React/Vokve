@@ -23,6 +23,7 @@ import { OrderConfirmationScreen } from '../src/screens/main/OrderConfirmationSc
 import { ProductDetailScreen } from '../src/screens/main/ProductDetailScreen';
 import { WishlistScreen } from '../src/screens/main/WishlistScreen';
 import { WriteReviewScreen } from '../src/screens/main/WriteReviewScreen';
+import { AskQuestionScreen } from '../src/screens/main/AskQuestionScreen';
 import { ToastProvider } from '../src/components/feedback/Toast';
 import { ThemeProvider } from '../src/theme';
 import { ApiError } from '../src/services/api/errors';
@@ -48,6 +49,7 @@ import type {
 } from '../src/types/models';
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockGoBack = jest.fn();
 let mockRouteParams: Record<string, unknown> | undefined;
@@ -61,6 +63,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({
     navigate: mockNavigate,
+    push: mockPush,
     replace: mockReplace,
     goBack: mockGoBack,
     canGoBack: () => true,
@@ -80,6 +83,21 @@ jest.mock('../src/services/api/endpoints', () => ({
     reviews: jest.fn(),
     writeReview: jest.fn(),
     deleteReview: jest.fn(),
+    related: jest.fn(async () => {
+      throw new Error('offline');
+    }),
+    tapBanner: jest.fn(async () => ({ ok: true })),
+    ads: jest.fn(async () => ({
+      ads: [],
+      label: 'Sponsored',
+      every: 6,
+      seconds: 5,
+    })),
+    delivery: jest.fn(),
+    uploadReviewPhoto: jest.fn(),
+    questions: jest.fn(async () => ({ data: [], nextCursor: null, total: 0 })),
+    askQuestion: jest.fn(),
+    deleteQuestion: jest.fn(),
   },
   cartApi: {
     get: jest.fn(),
@@ -137,6 +155,14 @@ const {
     config: jest.Mock;
     reviews: jest.Mock;
     writeReview: jest.Mock;
+    related: jest.Mock;
+    tapBanner: jest.Mock;
+    ads: jest.Mock;
+    delivery: jest.Mock;
+    uploadReviewPhoto: jest.Mock;
+    questions: jest.Mock;
+    askQuestion: jest.Mock;
+    deleteQuestion: jest.Mock;
   };
   cartApi: {
     get: jest.Mock;
@@ -290,7 +316,8 @@ const orderFor = (
   payable: q.payable,
   payment: {
     provider: q.payable > 0 ? 'mock' : null,
-    method: q.coinsApplied > 0 ? (q.payable > 0 ? 'coins_upi' : 'coins') : 'upi',
+    method:
+      q.coinsApplied > 0 ? (q.payable > 0 ? 'coins_upi' : 'coins') : 'upi',
     status:
       status === 'placed'
         ? q.payable > 0
@@ -427,6 +454,16 @@ const withCoupon = <
   payable: quote.payable - 2000,
 });
 
+/** The product page's delivery details for a member with no address yet (D-130). */
+const DELIVERY = {
+  address: null,
+  window: null,
+  zone: null,
+  seller: { name: 'VOKVE Fitness', note: 'Packed and shipped by VOKVE' },
+  returns: { days: 7, note: 'Returns within 7 days of delivery.' },
+  warranty: null,
+};
+
 const EMPTY_REVIEWS = {
   data: [],
   nextCursor: null,
@@ -438,9 +475,18 @@ let mounted: ReactTestRenderer.ReactTestRenderer | null = null;
 
 beforeEach(() => {
   mockNavigate.mockClear();
+  mockPush.mockClear();
   mockReplace.mockClear();
   mockGoBack.mockClear();
   mockRouteParams = undefined;
+  shopApi.related.mockReset().mockRejectedValue(new Error('offline'));
+  shopApi.tapBanner.mockReset().mockResolvedValue({ ok: true });
+  shopApi.delivery.mockReset().mockResolvedValue(DELIVERY);
+  shopApi.questions
+    .mockReset()
+    .mockResolvedValue({ data: [], nextCursor: null, total: 0 });
+  shopApi.askQuestion.mockReset();
+  shopApi.deleteQuestion.mockReset().mockResolvedValue({ ok: true });
   shopApi.item
     .mockReset()
     .mockImplementation(
@@ -451,7 +497,9 @@ beforeEach(() => {
     nextCursor: null,
     total: shopItems.length,
   });
-  shopApi.categories.mockReset().mockResolvedValue([]);
+  shopApi.categories
+    .mockReset()
+    .mockResolvedValue({ categories: [], departments: [] });
   shopApi.config.mockReset().mockResolvedValue(SHOP_CONFIG);
   shopApi.reviews.mockReset().mockResolvedValue(EMPTY_REVIEWS);
   shopApi.writeReview.mockReset();
@@ -634,10 +682,19 @@ describe('ProductDetailScreen', () => {
     expect(text).toContain('Black'); // the first colour is picked to begin with
     expect(text).toContain('Key Features');
     expect(text).toContain('Stretchable');
-    expect(text).toContain('Product Information');
-    expect(text).toContain('Unisex Activewear');
-    expect(text).toContain('2–4 working days');
-    expect(text).toContain('Free cancellation until it ships');
+    // D-130: the highlights here, the specifications a tap away on
+    // "All details"; delivery, seller and returns from the server's card;
+    // the till's own figures broken down.
+    expect(text).toContain('Product highlights');
+    expect(text).toContain('All details');
+    expect(text).not.toContain('Unisex Activewear');
+    expect(text).toContain('Delivery details');
+    expect(shopApi.delivery).toHaveBeenCalledWith('tee', undefined);
+    expect(text).toContain('Sold by VOKVE Fitness');
+    expect(text).toContain('7-day return');
+    expect(text).toContain('Price details');
+    expect(text).toContain('Discount');
+    expect(text).toContain('You save ₹400 on this order');
 
     // Quoted at the first size until one is picked: the price is the same in every size.
     expect(checkoutApi.quote).toHaveBeenLastCalledWith(
@@ -707,7 +764,10 @@ describe('ProductDetailScreen', () => {
 
     const text = allText(tree);
     expect(text).not.toContain('Key Features');
-    expect(text).toContain('Product Information'); // delivery and returns still apply
+    // Delivery and returns still apply, and the details are still a tap away.
+    expect(text).toContain('Delivery details');
+    expect(text).toContain('7-day return');
+    expect(text).toContain('All details');
     expect(buttonNamed(tree, 'Sold out')?.props.disabled).toBe(true);
   });
 
@@ -729,9 +789,339 @@ describe('ProductDetailScreen', () => {
       expect.anything(),
     );
     const text = allText(tree);
-    expect(text).toContain('You need 1,250 more coins. Keep walking to earn them.');
+    expect(text).toContain(
+      'You need 1,250 more coins. Keep walking to earn them.',
+    );
     // Not yet saved: the notice offers the wishlist, where Home tracks it.
     expect(text).toContain('Save it');
+  });
+});
+
+describe('ProductDetailScreen: the page under the item (RULES R21, R22)', () => {
+  const quoteTheLine = () =>
+    checkoutApi.quote.mockImplementation(
+      async (lines: { itemId: string; size: string | null }[]) =>
+        quoteFor(shopItems.find(i => i.id === lines[0].itemId)!, lines[0].size),
+    );
+
+  const RELATED = {
+    sections: [
+      { id: 'offers', title: null },
+      { id: 'details', title: null },
+      { id: 'similar', title: 'You may also like' },
+      { id: 'reviews', title: 'Ratings & reviews' },
+      { id: 'questions', title: 'Questions & answers' },
+      { id: 'promotions', title: null },
+      { id: 'moreForYou', title: 'More products for you' },
+      { id: 'recentlyViewed', title: 'Recently viewed' },
+      // A part a newer server added is skipped, not fatal.
+      { id: 'videos', title: 'Videos' },
+    ],
+    bannerSeconds: 0,
+    offers: [
+      {
+        id: 'bnr_kids',
+        kind: 'offer',
+        imageUrl: null,
+        title: 'Kids sports week',
+        subtitle: 'Balls and rackets',
+        ctaLabel: 'See Kids',
+        couponCode: 'KIDS10',
+        link: 'department:kids',
+        tone: 'dark',
+      },
+    ],
+    promotions: [],
+    similar: [hoodie],
+    moreForYou: [cap],
+    recommended: [],
+    recentlyViewed: [shopItems.find(i => i.id === 'socks')!],
+    questionsShown: 3,
+    reviewsShown: 2,
+  };
+
+  /** The banner row measures itself before it draws; the renderer has no layout, so it is given one. */
+  const layOut = async (tree: ReactTestRenderer.ReactTestRenderer) => {
+    for (const node of tree.root.findAll(
+      n => typeof n.props?.onLayout === 'function',
+    )) {
+      await ReactTestRenderer.act(async () => {
+        node.props.onLayout({
+          nativeEvent: { layout: { width: 320, height: 320, x: 0, y: 0 } },
+        });
+      });
+    }
+    await settle();
+  };
+
+  test('photos first, then the name, the stars and the price with what is off it', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    const tree = await render(<ProductDetailScreen />);
+
+    const text = allText(tree);
+    // ₹799 against ₹1,199: a third off, ₹400 saved.
+    expect(text).toContain('33% off');
+    expect(text).toContain('You save ₹400');
+    expect(text).toContain('In stock');
+    expect(text).toContain('No reviews yet · Write one');
+    expect(shopApi.related).toHaveBeenCalledWith('tee');
+
+    await press(tree, 'No reviews yet. Write the first review');
+    expect(mockNavigate).toHaveBeenCalledWith('WriteReview', { itemId: 'tee' });
+  });
+
+  test('draws the parts in the order the server sends, under its headings, and leaves empty shelves out', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    shopApi.related.mockResolvedValue(RELATED);
+    const tree = await render(<ProductDetailScreen />);
+
+    const text = allText(tree);
+    expect(text).toContain('You may also like');
+    expect(text).toContain(hoodie.title);
+    expect(text).toContain('More products for you');
+    expect(text).toContain(cap.title);
+    expect(text).toContain('Recently viewed');
+    expect(text).not.toContain('Recommended for you');
+    expect(text).not.toContain('Videos');
+    // The parts come in the server's order.
+    expect(text.indexOf('You may also like')).toBeLessThan(
+      text.indexOf('Ratings & reviews'),
+    );
+    expect(text.indexOf('Questions & answers')).toBeLessThan(
+      text.indexOf('More products for you'),
+    );
+
+    // Another product opens over this one, so Back comes back here.
+    await press(tree, `${hoodie.title}, view details`);
+    expect(mockPush).toHaveBeenCalledWith('ProductDetail', { id: 'hoodie' });
+  });
+
+  test('an offer banner shows its code, and a tap is counted and follows its link', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    shopApi.related.mockResolvedValue(RELATED);
+    const tree = await render(<ProductDetailScreen />);
+    await layOut(tree);
+
+    expect(allText(tree)).toContain('KIDS10');
+    await press(tree, 'Kids sports week. Balls and rackets');
+    expect(shopApi.tapBanner).toHaveBeenCalledWith('bnr_kids');
+    expect(mockNavigate).toHaveBeenCalledWith('ShopBrowse', {
+      department: 'kids',
+    });
+  });
+
+  test('delivery details (D-130): the default address with Change, the date, who sells it, no return, the warranty', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    useAddressesStore.setState({
+      addresses: [HOME],
+      syncedAt: '2026-12-01T00:00:00.000Z',
+    });
+    shopApi.delivery.mockResolvedValue({
+      address: HOME,
+      window: {
+        from: new Date(2026, 11, 9, 12).toISOString(),
+        to: new Date(2026, 11, 12, 12).toISOString(),
+      },
+      zone: 'Metro cities',
+      seller: { name: 'Sportz Hub', note: null },
+      returns: {
+        days: 0,
+        note: 'This item cannot be returned once delivered.',
+      },
+      warranty: {
+        summary: '1 year warranty',
+        details: 'Against making faults.',
+      },
+    });
+    const tree = await render(<ProductDetailScreen />);
+
+    // Asked for the default address, the one Change swaps.
+    expect(shopApi.delivery).toHaveBeenCalledWith('tee', 'adr-home');
+    const text = allText(tree);
+    expect(text).toContain('Deliver to Asha Verma, 560001');
+    expect(text).toContain('12 MG Road, Bengaluru');
+    expect(text).toContain('Delivery by 12 December 2026');
+    expect(text).toContain('₹49 delivery'); // the till's own charge
+    expect(text).toContain('Delivering to Metro cities');
+    expect(text).toContain('Sold by Sportz Hub');
+    expect(text).toContain('No return');
+    expect(text).toContain('This item cannot be returned once delivered.');
+    expect(text).toContain('1 year warranty');
+
+    await press(tree, 'Change the delivery address');
+    expect(mockNavigate).toHaveBeenCalledWith('Addresses', { select: true });
+    await press(
+      tree,
+      'All details: specifications, warranty and manufacturer info',
+    );
+    expect(mockNavigate).toHaveBeenCalledWith('ProductAllDetails', {
+      id: 'tee',
+    });
+  });
+
+  test('a member with no address is asked to add one rather than shown a date', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    const tree = await render(<ProductDetailScreen />);
+
+    expect(allText(tree)).toContain('Where should it go?');
+    await press(tree, 'Add a delivery address');
+    expect(mockNavigate).toHaveBeenCalledWith('AddressForm');
+  });
+
+  test('the ⓘ beside You Pay opens the price breakup from the same quote', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    const tree = await render(<ProductDetailScreen />);
+
+    // The sheet, by what only it carries: a title and a way to close.
+    const sheet = () =>
+      tree.root.find(
+        n =>
+          n.props?.title === 'Price details' &&
+          typeof n.props.onClose === 'function',
+      );
+    expect(sheet().props.visible).toBe(false);
+    await press(tree, 'You Pay. See the price breakup');
+    expect(sheet().props.visible).toBe(true);
+    const inSheet = sheet()
+      .findAllByType(RNText)
+      .map(node => [node.props.children].flat().join(''))
+      .join(' ');
+    expect(inSheet).toContain('Selling price');
+    expect(inSheet).toContain('Discount');
+    expect(inSheet).toContain('You save ₹400 on this order');
+
+    await ReactTestRenderer.act(async () => {
+      sheet().props.onClose();
+    });
+    expect(sheet().props.visible).toBe(false);
+  });
+
+  test('a sponsored product on the page (D-130) is tagged, drawn from the live item, counted and opened', async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    shopApi.related.mockResolvedValue({
+      ...RELATED,
+      sections: [...RELATED.sections, { id: 'ads', title: null }],
+      ads: [
+        {
+          id: 'ad_cap',
+          imageUrl: null,
+          title: null,
+          subtitle: null,
+          ctaLabel: null,
+          link: 'product:cap',
+          tone: 'brand',
+          item: cap,
+        },
+      ],
+      adLabel: 'Sponsored',
+    });
+    const tree = await render(<ProductDetailScreen />);
+    await layOut(tree);
+
+    const label = `Sponsored. ${cap.title}${
+      cap.subcategory ? `. ${cap.subcategory}` : ''
+    }`;
+    expect(allText(tree)).toContain('Shop now');
+    await press(tree, label);
+    expect(shopApi.tapBanner).toHaveBeenCalledWith('ad_cap');
+    expect(mockPush).toHaveBeenCalledWith('ProductDetail', { id: 'cap' });
+  });
+
+  test("questions answered by the team are shown, the reader's own waits, and Ask opens the form", async () => {
+    mockRouteParams = { id: 'tee' };
+    quoteTheLine();
+    shopApi.questions.mockResolvedValue({
+      data: [
+        {
+          id: 'qst_mine',
+          itemId: 'tee',
+          question: 'Does it shrink after a wash?',
+          authorName: 'Asha',
+          askedAt: '2026-12-01T10:00:00.000Z',
+          answer: null,
+          answeredBy: null,
+          answeredAt: null,
+          status: 'pending',
+          mine: true,
+        },
+        {
+          id: 'qst_1',
+          itemId: 'tee',
+          question: 'Is it a slim fit?',
+          authorName: 'Riya',
+          askedAt: '2026-11-20T10:00:00.000Z',
+          answer: 'Regular fit — take a size down for a closer fit.',
+          answeredBy: 'VOKVE team',
+          answeredAt: '2026-11-21T10:00:00.000Z',
+          status: 'answered',
+          mine: false,
+        },
+      ],
+      nextCursor: null,
+      total: 1,
+    });
+    const tree = await render(<ProductDetailScreen />);
+
+    const text = allText(tree);
+    expect(text).toContain('Is it a slim fit?');
+    expect(text).toContain('Regular fit — take a size down for a closer fit.');
+    expect(text).toContain('Does it shrink after a wash?');
+    expect(text).toContain('Waiting for an answer');
+
+    await pressButton(tree, 'Ask a question');
+    expect(mockNavigate).toHaveBeenCalledWith('AskQuestion', { itemId: 'tee' });
+
+    await press(tree, 'Delete my question');
+    expect(shopApi.deleteQuestion).toHaveBeenCalledWith('tee', 'qst_mine');
+    expect(allText(tree)).not.toContain('Does it shrink after a wash?');
+  });
+
+  test('a question needs a sentence, then goes to the team', async () => {
+    mockRouteParams = { itemId: 'tee' };
+    shopApi.askQuestion.mockResolvedValue({
+      id: 'qst_new',
+      itemId: 'tee',
+      question: 'Is the print rubbery or soft?',
+      authorName: 'Asha',
+      askedAt: new Date().toISOString(),
+      answer: null,
+      answeredBy: null,
+      answeredAt: null,
+      status: 'pending',
+      mine: true,
+    });
+    const tree = await render(<AskQuestionScreen />);
+
+    const field = tree.root
+      .findAll(
+        n =>
+          n.props?.accessibilityLabel === 'Your question' &&
+          typeof n.props.onChangeText === 'function',
+      )
+      .at(-1)!;
+    await ReactTestRenderer.act(async () => {
+      field.props.onChangeText('Soft?');
+    });
+    await pressButton(tree, 'Send question');
+    expect(shopApi.askQuestion).not.toHaveBeenCalled();
+    expect(allText(tree)).toContain('at least 10 characters');
+
+    await ReactTestRenderer.act(async () => {
+      field.props.onChangeText('Is the print rubbery or soft?');
+    });
+    await pressButton(tree, 'Send question');
+    expect(shopApi.askQuestion).toHaveBeenCalledWith(
+      'tee',
+      'Is the print rubbery or soft?',
+    );
+    expect(mockGoBack).toHaveBeenCalled();
   });
 });
 
@@ -966,7 +1356,9 @@ describe('CheckoutScreen (RULES R11–R13, O8)', () => {
 
     // What confirming does, before the button that does it.
     expect(text).toContain(
-      `${q.coinsApplied.toLocaleString('en-IN')} coins will be deducted after you confirm payment.`,
+      `${q.coinsApplied.toLocaleString(
+        'en-IN',
+      )} coins will be deducted after you confirm payment.`,
     );
 
     expect(text).toContain('You Pay');
@@ -1026,9 +1418,7 @@ describe('CheckoutScreen (RULES R11–R13, O8)', () => {
     // The coins the slider settled on travel with it, and the page offers
     // the split — 538 coins would not clear ₹498, so "Pay with Coins" is out.
     expect(allText(payment)).toContain('Coins + UPI / Card');
-    expect(
-      buttonNamed(payment, 'Pay Now')?.props.disabled,
-    ).toBe(false);
+    expect(buttonNamed(payment, 'Pay Now')?.props.disabled).toBe(false);
 
     await pressButton(payment, 'Pay Now');
     expect(checkoutApi.place).toHaveBeenCalledWith(
@@ -1229,7 +1619,9 @@ describe('CheckoutScreen (RULES R11–R13, O8)', () => {
     const payment = await handOff(tree);
     await pressButton(payment, 'Pay Now');
 
-    expect(mockNavigate).toHaveBeenCalledWith('VerifyPhone', { reason: 'redeem' });
+    expect(mockNavigate).toHaveBeenCalledWith('VerifyPhone', {
+      reason: 'redeem',
+    });
     expect(allText(payment)).not.toContain("Couldn't place the order");
   });
 
@@ -1567,9 +1959,9 @@ describe('PaymentScreen (RULES R12)', () => {
 
     // 538 coins is ₹134.50 of a ₹498 bill, so coins alone is not offered.
     expect(rowFor('Pay with Coins')).toBeUndefined();
-    expect(rowFor('Coins + UPI / Card')!.props.accessibilityState).toMatchObject(
-      { selected: true },
-    );
+    expect(
+      rowFor('Coins + UPI / Card')!.props.accessibilityState,
+    ).toMatchObject({ selected: true });
     expect(flatText(tree)).toContain('Available: 5,000 coins');
     expect(flatText(tree)).toContain('You Pay 538 coins + ₹363.50');
 
@@ -1722,9 +2114,7 @@ describe('OrderConfirmationScreen (RULES R5, R12)', () => {
         placed.estimatedDelivery!.to,
       ),
     );
-    expect(text).toContain(
-      'You will receive tracking details via Email.',
-    );
+    expect(text).toContain('You will receive tracking details via Email.');
 
     // The four stops, with the first one reached.
     expect(text).toContain('Order Placed');

@@ -64,6 +64,12 @@ jest.mock('../src/services/api/endpoints', () => ({
     item: jest.fn(),
     categories: jest.fn(),
     config: jest.fn(),
+    ads: jest.fn(async () => ({
+      ads: [],
+      label: 'Sponsored',
+      every: 6,
+      seconds: 5,
+    })),
   },
   cartApi: {
     get: jest.fn(),
@@ -210,7 +216,9 @@ beforeEach(() => {
     nextCursor: null,
     total: shopItems.length,
   });
-  shopApi.categories.mockReset().mockResolvedValue([]);
+  shopApi.categories
+    .mockReset()
+    .mockResolvedValue({ categories: [], departments: [] });
   shopApi.config.mockReset().mockResolvedValue(SHOP_CONFIG);
   cartApi.get.mockReset().mockRejectedValue(new Error('offline'));
   cartApi.setLine.mockReset();
@@ -396,7 +404,7 @@ describe('ShopScreen', () => {
     seed(5000);
     const tree = await render();
 
-    await press(tree, 'Clothes');
+    await press(tree, 'Sportswear');
     const text = allText(tree);
 
     for (const item of clothing) expect(text).toContain(item.title);
@@ -420,7 +428,7 @@ describe('ShopScreen', () => {
     const tree = await render();
 
     expect(allText(tree)).toContain(`${gym.length} Rewards`);
-    await press(tree, `Gym, ${gym.length} rewards`);
+    await press(tree, `Gym & Fitness, ${gym.length} rewards`);
     expect(mockNavigate).toHaveBeenCalledWith('ShopBrowse', {
       category: 'gym',
     });
@@ -445,10 +453,85 @@ describe('ShopScreen', () => {
       },
     ];
     useShopStore.setState({ categories: summaries });
-    shopApi.categories.mockResolvedValue(summaries);
+    shopApi.categories.mockResolvedValue({
+      categories: summaries,
+      departments: [],
+    });
 
     const text = allText(await render());
     expect(text).toContain('40 Rewards');
+  });
+
+  test('with departments, the grid starts at the departments and a chip opens one', async () => {
+    seed(5000);
+    const shelf = (
+      category: string,
+      label: string,
+      department: string,
+      count: number,
+    ) => ({
+      category,
+      label,
+      icon: 'shirt' as const,
+      sort: 1,
+      department,
+      imageUrl: null,
+      count,
+      inStock: count,
+      subcategories: [],
+    });
+    const categories = [
+      shelf('clothing', 'Sportswear', 'sports', 8),
+      shelf('men-clothing', 'Clothing', 'men', 9),
+    ];
+    const departments = [
+      {
+        department: 'men',
+        label: 'Men',
+        icon: 'man' as const,
+        imageUrl: null,
+        sort: 1,
+        count: 9,
+        categories: ['men-clothing'],
+      },
+      {
+        department: 'sports',
+        label: 'Sports',
+        icon: 'trophy' as const,
+        imageUrl: null,
+        sort: 2,
+        count: 30,
+        categories: ['clothing'],
+      },
+    ];
+    useShopStore.setState({ categories, departments });
+    shopApi.categories.mockResolvedValue({ categories, departments });
+    const tree = await render();
+
+    // Nothing chosen: the departments, each opening the tree on itself.
+    expect(allText(tree)).toContain('Shop by Category');
+    await press(tree, 'Men, 9 rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopCategories', {
+      department: 'men',
+    });
+
+    // A department chosen: only what is listed under it, and its shelves.
+    await press(tree, 'Men');
+    const text = allText(tree);
+    expect(text).toContain('Shop Men');
+    expect(text).toContain(tee.title);
+    const notMen = shopItems.filter(item => !item.departments.includes('men'));
+    expect(notMen.length).toBeGreaterThan(0);
+    for (const item of notMen) expect(text).not.toContain(item.title);
+
+    await press(tree, 'Clothing, 9 rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopBrowse', {
+      category: 'men-clothing',
+    });
+    await press(tree, 'View all Featured Rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopBrowse', {
+      department: 'men',
+    });
   });
 
   test('search, "View All", deals and the coins banner each open the right page', async () => {

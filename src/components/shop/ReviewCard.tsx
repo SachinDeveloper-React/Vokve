@@ -9,21 +9,33 @@ import { AppText } from '../ui/AppText';
 import { Card } from '../ui/Card';
 import { Pressable } from '../form/Pressable';
 import { RatingStars } from './RatingStars';
+import { ReviewPhotoStrip } from './ReviewPhotoStrip';
 
 interface Props {
   review: Review;
+  /** The product's name, for the photos opened full screen. */
+  itemTitle?: string;
   /** Offered on the reader's own review. */
   onEdit?: (review: Review) => void;
 }
 
 /**
- * One review: stars, the title if there is one, the words, and who — a
+ * One review: stars, the title if there is one, the words, its photos
+ * (D-130) to open full screen, and who — a
  * first name, a "Verified buyer" tick where the shop sold it to them.
  * The reader's own carries an Edit instead of a byline, since they know
  * who wrote it.
  */
-export const ReviewCard = memo(({ review, onEdit }: Props) => {
+export const ReviewCard = memo(({ review, itemTitle, onEdit }: Props) => {
   const { colors } = useTheme();
+  // The writer sees their own photos still being checked, marked so; a
+  // photo turned down is not drawn at all (D-130).
+  const photos = (review.photos ?? [])
+    .filter(photo => photo.status !== 'rejected')
+    .map(photo => ({
+      url: photo.url,
+      label: photo.status === 'pending' ? 'Being checked' : null,
+    }));
   return (
     <Card radius="xl" padding="base">
       <VStack gap="sm">
@@ -39,6 +51,10 @@ export const ReviewCard = memo(({ review, onEdit }: Props) => {
         <AppText variant="body" color="textSecondary">
           {review.body}
         </AppText>
+        <ReviewPhotoStrip
+          photos={photos}
+          title={itemTitle ?? review.title ?? 'Review photos'}
+        />
         <HStack align="center" justify="between" gap="sm">
           <HStack align="center" gap="xs">
             <AppText variant="micro" color="textSecondary">

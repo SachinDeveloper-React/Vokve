@@ -1,17 +1,27 @@
 import {
+  Baby,
+  Backpack,
+  Bike,
   CupSoda,
   Dumbbell,
+  Flower2,
   Footprints,
   Gift,
   Headphones,
   HeartPulse,
   LayoutGrid,
+  Mars,
+  Medal,
+  Mountain,
   Percent,
   Shirt,
   ShoppingBag,
   Tag,
   Trophy,
+  Venus,
+  Volleyball,
   Watch,
+  WavesLadder,
 } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import type { ThemeColors } from '../../constants/colors';
@@ -19,6 +29,7 @@ import type {
   ShopCategory,
   ShopCategoryIcon,
   ShopCategorySummary,
+  ShopDepartmentSummary,
 } from '../../types/models';
 
 /**
@@ -59,8 +70,23 @@ const GLYPHS: Record<ShopCategoryIcon, LucideIcon> = {
   heart: HeartPulse,
   gift: Gift,
   tag: Tag,
+  man: Mars,
+  woman: Venus,
+  kid: Baby,
+  bike: Bike,
+  swim: WavesLadder,
+  yoga: Flower2,
+  ball: Volleyball,
+  mountain: Mountain,
+  backpack: Backpack,
+  medal: Medal,
   category: LayoutGrid,
 };
+
+/** The glyph for an icon key, or the plain grid for one this build does not know. */
+export function glyphOf(icon: ShopCategoryIcon | string): LucideIcon {
+  return GLYPHS[icon as ShopCategoryIcon] ?? LayoutGrid;
+}
 
 /**
  * The colours the design gave the shop's own four, by slug.
@@ -75,6 +101,12 @@ const TINTS: Record<string, CategoryTint> = {
   gym: 'primary',
   sports: 'brandAccent',
   accessories: 'avatarGreen',
+  // The departments (D-127). Keyed by slug like the shelves, in a separate
+  // namespace in practice: a department's colour is only ever looked up
+  // through `departmentsOf`, where `sports` is the department.
+  men: 'primary',
+  women: 'avatarPurple',
+  kids: 'warning',
 };
 
 /** The five the theme offers, for a shelf the design never named. */
@@ -118,9 +150,14 @@ function labelOfSlug(slug: string): string {
  * still has a filter row rather than an empty card.
  */
 export const SHOP_CATEGORIES: readonly ShopCategoryPresentation[] = [
-  { value: 'clothing', label: 'Clothes', icon: Shirt, tint: 'avatarPurple' },
-  { value: 'gym', label: 'Gym', icon: Dumbbell, tint: 'primary' },
-  { value: 'sports', label: 'Sports', icon: Trophy, tint: 'brandAccent' },
+  {
+    value: 'clothing',
+    label: 'Sportswear',
+    icon: Shirt,
+    tint: 'avatarPurple',
+  },
+  { value: 'gym', label: 'Gym & Fitness', icon: Dumbbell, tint: 'primary' },
+  { value: 'sports', label: 'Sports Gear', icon: Trophy, tint: 'brandAccent' },
   {
     value: 'accessories',
     label: 'Accessories',
@@ -143,9 +180,87 @@ export function shopCategoriesOf(
   return summaries.map(summary => ({
     value: summary.category,
     label: summary.label || labelOfSlug(summary.category),
-    icon: GLYPHS[summary.icon] ?? LayoutGrid,
+    icon: glyphOf(summary.icon),
     tint: tintOf(summary.category),
   }));
+}
+
+/**
+ * A department as the shop draws it (D-127) — Men, Women, Kids, Sports —
+ * with its shelves in their order. `MORE_DEPARTMENT` is the one the app
+ * makes up for shelves nobody has placed under a department yet, so that
+ * a shelf added in the panel and not yet filed is still reachable.
+ */
+export interface ShopDepartmentPresentation {
+  value: string;
+  label: string;
+  icon: LucideIcon;
+  tint: CategoryTint;
+  imageUrl: string | null;
+  /** Distinct rewards listed anywhere under it. */
+  count: number;
+  /** Its shelves, in order, each with something on it. */
+  categories: readonly ShopCategorySummary[];
+}
+
+export const MORE_DEPARTMENT = 'more';
+
+/**
+ * The departments to draw, from what the server said — plus "More" for the
+ * shelves under none, when there are any. Empty when the server has no
+ * departments at all, which is the signal to draw the shelves flat as the
+ * shop always did.
+ */
+export function departmentsOf(
+  departments?: readonly ShopDepartmentSummary[] | null,
+  summaries?: readonly ShopCategorySummary[] | null,
+): readonly ShopDepartmentPresentation[] {
+  if (!departments || departments.length === 0) return [];
+  const shelves = summaries ?? [];
+  const out: ShopDepartmentPresentation[] = departments.map(department => ({
+    value: department.department,
+    label: department.label,
+    icon: glyphOf(department.icon),
+    tint: tintOf(department.department),
+    imageUrl: department.imageUrl,
+    count: department.count,
+    categories: department.categories.flatMap(slug => {
+      const shelf = shelves.find(entry => entry.category === slug);
+      return shelf ? [shelf] : [];
+    }),
+  }));
+  const unplaced = shelves.filter(
+    shelf => shelf.department === null && shelf.count > 0,
+  );
+  if (unplaced.length > 0) {
+    out.push({
+      value: MORE_DEPARTMENT,
+      label: 'More',
+      icon: LayoutGrid,
+      tint: 'avatarGreen',
+      imageUrl: null,
+      count: unplaced.reduce((sum, shelf) => sum + shelf.count, 0),
+      categories: unplaced,
+    });
+  }
+  return out;
+}
+
+/**
+ * Where a shelf sits, as a member reads it: "Men › Clothing". A shelf under
+ * no department is just its own name.
+ */
+export function trailOf(
+  category: ShopCategory,
+  summaries?: readonly ShopCategorySummary[] | null,
+  departments?: readonly ShopDepartmentSummary[] | null,
+): string[] {
+  const shelf = summaries?.find(entry => entry.category === category);
+  const label = shelf?.label || labelOfSlug(category);
+  const department = shelf?.department
+    ? departments?.find(entry => entry.department === shelf.department)
+    : undefined;
+  return department ? [department.label, label] : [label];
 }
 
 /**

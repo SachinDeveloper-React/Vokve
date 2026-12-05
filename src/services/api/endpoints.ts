@@ -23,6 +23,7 @@ import {
   contentTipSchema,
   referralCardsSchema,
   campaignBannersSchema,
+  appHomeLayoutSchema,
   launchPopupsSchema,
   notificationCountsSchema,
   notificationPreferencesSchema,
@@ -36,9 +37,15 @@ import {
   referralProgramSchema,
   reorderResultSchema,
   referralSchema,
+  productDeliverySchema,
+  productRelatedSchema,
+  shopAdsSchema,
   reviewPageSchema,
   reviewSchema,
+  shopQuestionPageSchema,
+  shopQuestionSchema,
   shopCategorySummarySchema,
+  shopDepartmentSummarySchema,
   shopConfigSchema,
   shopItemSchema,
   appGuideSchema,
@@ -239,6 +246,8 @@ const realAuthApi: AuthApi = {
 };
 
 const okSchema = z.object({ ok: z.boolean() });
+/** What a review photo upload hands back (D-130): the id the review names, and where it is served. */
+const uploadedPhotoSchema = z.object({ id: z.string(), url: z.string() });
 
 const realDeviceApi: DeviceApi = {
   register: (profile, refreshToken) =>
@@ -405,6 +414,11 @@ const cataloguePageSchema = pageSchema(shopItemSchema).extend({
   total: z.number().int().nonnegative(),
 });
 
+/** The shelves, with the departments beside them; a server from before D-127 sends none. */
+const shopTreeSchema = pageSchema(shopCategorySummarySchema).extend({
+  departments: z.array(shopDepartmentSummarySchema).default([]),
+});
+
 /** Booleans travel as the words the server's query parser reads; an unset one is left out. */
 const flag = (value: boolean | undefined) => (value ? 'true' : undefined);
 
@@ -415,6 +429,7 @@ const realShopApi: ShopApi = {
     request(cataloguePageSchema, client =>
       client.get('/shop/items', {
         params: {
+          department: query.department,
           category: query.category,
           subcategory: query.subcategory,
           deals: flag(query.deals),
@@ -435,9 +450,9 @@ const realShopApi: ShopApi = {
       client.get(`/shop/items/${encodeURIComponent(id)}`),
     ),
   categories: () =>
-    request(pageSchema(shopCategorySummarySchema), client =>
-      client.get('/shop/categories'),
-    ).then(page => page.data),
+    request(shopTreeSchema, client => client.get('/shop/categories')).then(
+      page => ({ categories: page.data, departments: page.departments }),
+    ),
   config: () => request(shopConfigSchema, client => client.get('/shop/config')),
   reviews: (itemId, query = {}) =>
     request(reviewPageSchema, client =>
@@ -452,6 +467,56 @@ const realShopApi: ShopApi = {
   deleteReview: itemId =>
     request(okSchema, client =>
       client.delete(`/shop/items/${encodeURIComponent(itemId)}/reviews/me`),
+    ),
+  related: itemId =>
+    request(productRelatedSchema, client =>
+      client.get(`/shop/items/${encodeURIComponent(itemId)}/related`),
+    ),
+  tapBanner: bannerId =>
+    request(okSchema, client =>
+      client.post(`/shop/banners/${encodeURIComponent(bannerId)}/tap`),
+    ),
+  delivery: (itemId, addressId) =>
+    request(productDeliverySchema, client =>
+      client.get(`/shop/items/${encodeURIComponent(itemId)}/delivery`, {
+        params: { addressId: addressId || undefined },
+      }),
+    ),
+  ads: query =>
+    request(shopAdsSchema, client =>
+      client.get('/shop/ads', {
+        params: {
+          placement: query.placement,
+          department: query.department,
+          category: query.category,
+          q: query.q || undefined,
+        },
+      }),
+    ),
+  uploadReviewPhoto: (itemId, photo) =>
+    request(uploadedPhotoSchema, client =>
+      client.post(
+        `/shop/items/${encodeURIComponent(itemId)}/reviews/photos`,
+        photo,
+      ),
+    ),
+  questions: (itemId, query = {}) =>
+    request(shopQuestionPageSchema, client =>
+      client.get(`/shop/items/${encodeURIComponent(itemId)}/questions`, {
+        params: { cursor: query.cursor, limit: query.limit },
+      }),
+    ),
+  askQuestion: (itemId, question) =>
+    request(shopQuestionSchema, client =>
+      client.post(`/shop/items/${encodeURIComponent(itemId)}/questions`, {
+        question,
+      }),
+    ),
+  deleteQuestion: (itemId, questionId) =>
+    request(okSchema, client =>
+      client.delete(
+        `/shop/items/${encodeURIComponent(itemId)}/questions/${encodeURIComponent(questionId)}`,
+      ),
     ),
 };
 
@@ -591,15 +656,27 @@ const realAccountApi: AccountApi = {
     request(signInMethodsSchema, client => client.get('/me/sign-in-methods')),
   connectGoogle: (idToken, stepUpToken) =>
     request(signInMethodsSchema, client =>
-      client.post('/me/sign-in-methods/google', { idToken }, stepUpHeader(stepUpToken)),
+      client.post(
+        '/me/sign-in-methods/google',
+        { idToken },
+        stepUpHeader(stepUpToken),
+      ),
     ),
   connectApple: (payload, stepUpToken) =>
     request(signInMethodsSchema, client =>
-      client.post('/me/sign-in-methods/apple', payload, stepUpHeader(stepUpToken)),
+      client.post(
+        '/me/sign-in-methods/apple',
+        payload,
+        stepUpHeader(stepUpToken),
+      ),
     ),
   connectFacebook: (proof, stepUpToken) =>
     request(signInMethodsSchema, client =>
-      client.post('/me/sign-in-methods/facebook', proof, stepUpHeader(stepUpToken)),
+      client.post(
+        '/me/sign-in-methods/facebook',
+        proof,
+        stepUpHeader(stepUpToken),
+      ),
     ),
   connectIdentity: linkToken =>
     request(signInMethodsSchema, client =>
@@ -822,12 +899,20 @@ const realContentApi: ContentApi = {
       client.get(`/content/tips/${encodeURIComponent(topic)}`),
     ),
   referralCards: () =>
-    request(referralCardsSchema, client => client.get('/content/referral-cards')),
+    request(referralCardsSchema, client =>
+      client.get('/content/referral-cards'),
+    ),
   campaignBanners: () =>
-    request(campaignBannersSchema, client => client.get('/content/campaign-banners')),
+    request(campaignBannersSchema, client =>
+      client.get('/content/campaign-banners'),
+    ),
+  homeLayout: () =>
+    request(appHomeLayoutSchema, client => client.get('/content/home')),
   campaignBannerAction: (id, action) =>
     request(okSchema, client =>
-      client.post(`/content/campaign-banners/${encodeURIComponent(id)}/${action}`),
+      client.post(
+        `/content/campaign-banners/${encodeURIComponent(id)}/${action}`,
+      ),
     ),
   popups: trigger =>
     request(launchPopupsSchema, client =>
@@ -1061,7 +1146,10 @@ export const deviceApi: DeviceApi = {
   attestationChallenge: deviceId =>
     pick('mockDeviceApi', realDeviceApi).attestationChallenge(deviceId),
   submitAttestation: (deviceId, attestation) =>
-    pick('mockDeviceApi', realDeviceApi).submitAttestation(deviceId, attestation),
+    pick('mockDeviceApi', realDeviceApi).submitAttestation(
+      deviceId,
+      attestation,
+    ),
 };
 
 export const telemetryApi: TelemetryApi = {
@@ -1079,7 +1167,8 @@ export const telemetryApi: TelemetryApi = {
 
 export const walletApi: WalletApi = {
   get: () => pick('mockWalletApi', realWalletApi).get(),
-  transactions: query => pick('mockWalletApi', realWalletApi).transactions(query),
+  transactions: query =>
+    pick('mockWalletApi', realWalletApi).transactions(query),
   earnRules: () => pick('mockWalletApi', realWalletApi).earnRules(),
 };
 
@@ -1127,6 +1216,19 @@ export const shopApi: ShopApi = {
   writeReview: (itemId, input) =>
     pick('mockShopApi', realShopApi).writeReview(itemId, input),
   deleteReview: itemId => pick('mockShopApi', realShopApi).deleteReview(itemId),
+  related: itemId => pick('mockShopApi', realShopApi).related(itemId),
+  tapBanner: bannerId => pick('mockShopApi', realShopApi).tapBanner(bannerId),
+  delivery: (itemId, addressId) =>
+    pick('mockShopApi', realShopApi).delivery(itemId, addressId),
+  ads: query => pick('mockShopApi', realShopApi).ads(query),
+  uploadReviewPhoto: (itemId, photo) =>
+    pick('mockShopApi', realShopApi).uploadReviewPhoto(itemId, photo),
+  questions: (itemId, query) =>
+    pick('mockShopApi', realShopApi).questions(itemId, query),
+  askQuestion: (itemId, question) =>
+    pick('mockShopApi', realShopApi).askQuestion(itemId, question),
+  deleteQuestion: (itemId, questionId) =>
+    pick('mockShopApi', realShopApi).deleteQuestion(itemId, questionId),
 };
 
 export const wishlistApi: WishlistApi = {
@@ -1160,7 +1262,8 @@ export const orderApi: OrderApi = {
     pick('mockOrderApi', realOrderApi).list(cursor, filter),
   get: id => pick('mockOrderApi', realOrderApi).get(id),
   count: () => pick('mockOrderApi', realOrderApi).count(),
-  cancel: (id, options) => pick('mockOrderApi', realOrderApi).cancel(id, options),
+  cancel: (id, options) =>
+    pick('mockOrderApi', realOrderApi).cancel(id, options),
   changeAddress: (id, addressId) =>
     pick('mockOrderApi', realOrderApi).changeAddress(id, addressId),
   reorder: (id, options) =>
@@ -1219,7 +1322,9 @@ export const hydrationApi: HydrationApi = {
 export const contentApi: ContentApi = {
   tip: topic => pick('mockContentApi', realContentApi).tip(topic),
   referralCards: () => pick('mockContentApi', realContentApi).referralCards(),
-  campaignBanners: () => pick('mockContentApi', realContentApi).campaignBanners(),
+  campaignBanners: () =>
+    pick('mockContentApi', realContentApi).campaignBanners(),
+  homeLayout: () => pick('mockContentApi', realContentApi).homeLayout(),
   campaignBannerAction: (id, action) =>
     pick('mockContentApi', realContentApi).campaignBannerAction(id, action),
   popups: trigger => pick('mockContentApi', realContentApi).popups(trigger),
@@ -1229,7 +1334,8 @@ export const contentApi: ContentApi = {
 
 export const nutritionApi: NutritionApi = {
   profile: () => pick('mockNutritionApi', realNutritionApi).profile(),
-  suggestions: date => pick('mockNutritionApi', realNutritionApi).suggestions(date),
+  suggestions: date =>
+    pick('mockNutritionApi', realNutritionApi).suggestions(date),
   updateProfile: (patch, options) =>
     pick('mockNutritionApi', realNutritionApi).updateProfile(patch, options),
   day: date => pick('mockNutritionApi', realNutritionApi).day(date),
@@ -1240,7 +1346,8 @@ export const nutritionApi: NutritionApi = {
     pick('mockNutritionApi', realNutritionApi).remove(id, options),
   searchFoods: query =>
     pick('mockNutritionApi', realNutritionApi).searchFoods(query),
-  quickAddFoods: () => pick('mockNutritionApi', realNutritionApi).quickAddFoods(),
+  quickAddFoods: () =>
+    pick('mockNutritionApi', realNutritionApi).quickAddFoods(),
   plan: date => pick('mockNutritionApi', realNutritionApi).plan(date),
   planDays: (from, to) =>
     pick('mockNutritionApi', realNutritionApi).planDays(from, to),
@@ -1265,7 +1372,8 @@ export const vitalsApi: VitalsApi = {
 export const addressApi: AddressApi = {
   list: () => pick('mockAddressApi', realAddressApi).list(),
   create: input => pick('mockAddressApi', realAddressApi).create(input),
-  update: (id, patch) => pick('mockAddressApi', realAddressApi).update(id, patch),
+  update: (id, patch) =>
+    pick('mockAddressApi', realAddressApi).update(id, patch),
   setDefault: id => pick('mockAddressApi', realAddressApi).setDefault(id),
   remove: id => pick('mockAddressApi', realAddressApi).remove(id),
   deliveryPreferences: () =>
@@ -1276,11 +1384,15 @@ export const addressApi: AddressApi = {
 
 export const notificationPreferencesApi: NotificationPreferencesApi = {
   get: () =>
-    pick('mockNotificationPreferencesApi', realNotificationPreferencesApi).get(),
+    pick(
+      'mockNotificationPreferencesApi',
+      realNotificationPreferencesApi,
+    ).get(),
   update: patch =>
-    pick('mockNotificationPreferencesApi', realNotificationPreferencesApi).update(
-      patch,
-    ),
+    pick(
+      'mockNotificationPreferencesApi',
+      realNotificationPreferencesApi,
+    ).update(patch),
 };
 
 export const notificationApi: NotificationApi = {
@@ -1298,8 +1410,10 @@ export const accountApi: AccountApi = {
     pick('mockAccountApi', realAccountApi).updatePrivacy(patch),
   changePassword: input =>
     pick('mockAccountApi', realAccountApi).changePassword(input),
-  changeEmail: input => pick('mockAccountApi', realAccountApi).changeEmail(input),
-  changePhone: input => pick('mockAccountApi', realAccountApi).changePhone(input),
+  changeEmail: input =>
+    pick('mockAccountApi', realAccountApi).changeEmail(input),
+  changePhone: input =>
+    pick('mockAccountApi', realAccountApi).changePhone(input),
   checkPhone: input => pick('mockAccountApi', realAccountApi).checkPhone(input),
   signInMethods: () => pick('mockAccountApi', realAccountApi).signInMethods(),
   connectGoogle: (idToken, stepUpToken) =>
@@ -1311,8 +1425,13 @@ export const accountApi: AccountApi = {
   connectIdentity: linkToken =>
     pick('mockAccountApi', realAccountApi).connectIdentity(linkToken),
   disconnect: (provider, apple, stepUpToken) =>
-    pick('mockAccountApi', realAccountApi).disconnect(provider, apple, stepUpToken),
-  verifyPhone: input => pick('mockAccountApi', realAccountApi).verifyPhone(input),
+    pick('mockAccountApi', realAccountApi).disconnect(
+      provider,
+      apple,
+      stepUpToken,
+    ),
+  verifyPhone: input =>
+    pick('mockAccountApi', realAccountApi).verifyPhone(input),
   sessions: () => pick('mockAccountApi', realAccountApi).sessions(),
   revokeOtherSessions: () =>
     pick('mockAccountApi', realAccountApi).revokeOtherSessions(),

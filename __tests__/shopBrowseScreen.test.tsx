@@ -16,6 +16,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { textOf } from './helpers/text';
 import { ShopBrowseScreen } from '../src/screens/main/ShopBrowseScreen';
+import { ShopCategoriesScreen } from '../src/screens/main/ShopCategoriesScreen';
 import { ShopSearchScreen } from '../src/screens/main/ShopSearchScreen';
 import { ToastProvider } from '../src/components/feedback/Toast';
 import { ThemeProvider } from '../src/theme';
@@ -27,6 +28,7 @@ import { shopItems } from '../src/constants/seedData';
 import type { ShopItem } from '../src/types/models';
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 const mockGoBack = jest.fn();
 let mockRouteParams: Record<string, unknown> | undefined;
 
@@ -34,6 +36,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({
     navigate: mockNavigate,
+    push: mockPush,
     goBack: mockGoBack,
     canGoBack: () => true,
     addListener: jest.fn(() => jest.fn()),
@@ -48,6 +51,13 @@ jest.mock('../src/services/api/endpoints', () => ({
     item: jest.fn(),
     categories: jest.fn(),
     config: jest.fn(),
+    tapBanner: jest.fn(async () => ({ ok: true })),
+    ads: jest.fn(async () => ({
+      ads: [],
+      label: 'Sponsored',
+      every: 6,
+      seconds: 5,
+    })),
   },
   cartApi: {
     get: jest.fn(),
@@ -86,7 +96,7 @@ jest.mock('../src/services/api/endpoints', () => ({
 }));
 
 const { shopApi } = jest.requireMock('../src/services/api/endpoints') as {
-  shopApi: { items: jest.Mock };
+  shopApi: { items: jest.Mock; ads: jest.Mock; tapBanner: jest.Mock };
 };
 
 const metrics = {
@@ -123,6 +133,9 @@ beforeEach(() => {
   mockGoBack.mockClear();
   mockRouteParams = undefined;
   shopApi.items.mockReset().mockResolvedValue(page([]));
+  shopApi.ads
+    .mockReset()
+    .mockResolvedValue({ ads: [], label: 'Sponsored', every: 6, seconds: 5 });
   useShopStore.getState().reset();
   useShopSearchStore.getState().clear();
   useAuthStore.setState({
@@ -186,6 +199,59 @@ const press = async (
     node.props.onPress();
   });
   await settle();
+};
+
+/**
+ * A small tree as the server sends it (D-127): Men with one shelf of two
+ * subcategories, Sports with the shelf the shop opened with.
+ */
+const stockTree = () => {
+  const shelf = (
+    category: string,
+    label: string,
+    department: string,
+    count: number,
+    subcategories: { name: string; count: number }[] = [],
+  ) => ({
+    category,
+    label,
+    icon: 'shirt' as const,
+    sort: 1,
+    department,
+    imageUrl: null,
+    count,
+    inStock: count,
+    subcategories,
+  });
+  const department = (
+    slug: string,
+    label: string,
+    count: number,
+    categories: string[],
+  ) => ({
+    department: slug,
+    label,
+    icon: 'trophy' as const,
+    imageUrl: null,
+    sort: 1,
+    count,
+    categories,
+  });
+  useShopStore.setState({
+    categories: [
+      shelf('men-clothing', 'Clothing', 'men', 9, [
+        { name: 'T-shirts', count: 2 },
+        { name: 'Caps', count: 1 },
+      ]),
+      shelf('men-accessories', 'Accessories', 'men', 4),
+      shelf('clothing', 'Sportswear', 'sports', 8),
+    ],
+    departments: [
+      department('men', 'Men', 11, ['men-clothing', 'men-accessories']),
+      department('sports', 'Sports', 30, ['clothing']),
+    ],
+    syncedAt: new Date().toISOString(),
+  });
 };
 
 const list = (tree: ReactTestRenderer.ReactTestRenderer) =>
@@ -389,6 +455,142 @@ describe('ShopBrowseScreen', () => {
   });
 });
 
+describe('sponsored products in a list (D-130)', () => {
+  const advertised = shopItems.find(i => i.id === 'tee')!;
+  const AD = {
+    id: 'ad_tee',
+    imageUrl: null,
+    title: 'Train in the new tee',
+    subtitle: null,
+    ctaLabel: 'Shop now',
+    link: 'product:tee',
+    tone: 'brand',
+    item: advertised,
+  };
+  const grid = (tree: ReactTestRenderer.ReactTestRenderer) =>
+    tree.root.findAll(
+      n => Array.isArray(n.props?.data) && n.props.numColumns === 2,
+    )[0];
+
+  test('an ad sits across both columns after every few products, asked for this shelf', async () => {
+    mockRouteParams = { category: 'gym' };
+    const gym = shopItems.filter(i => i.category === 'gym');
+    shopApi.items.mockResolvedValue(page(gym));
+    shopApi.ads.mockResolvedValue({
+      ads: [AD],
+      label: 'Sponsored',
+      every: 2,
+      seconds: 0,
+    });
+    const tree = await render(<ShopBrowseScreen />);
+
+    expect(shopApi.ads).toHaveBeenCalledWith({
+      placement: 'browse',
+      department: undefined,
+      category: 'gym',
+      q: undefined,
+    });
+    const list = grid(tree);
+    const kinds = list.props.data.map((row: { kind: string }) => row.kind);
+    // Two products, the ad, then the rest — and the one ad only once.
+    expect(kinds.slice(0, 3)).toEqual(['item', 'item', 'ad']);
+    expect(kinds.filter((kind: string) => kind === 'ad')).toHaveLength(1);
+    const layout: { span?: number } = {};
+    list.props.overrideItemLayout(layout, list.props.data[2]);
+    expect(layout.span).toBe(2);
+
+    // Measured, it is drawn tagged; a tap is counted and opens the product.
+    for (const node of tree.root.findAll(
+      n => typeof n.props?.onLayout === 'function',
+    )) {
+      await ReactTestRenderer.act(async () => {
+        node.props.onLayout({
+          nativeEvent: { layout: { width: 360, height: 160, x: 0, y: 0 } },
+        });
+      });
+    }
+    await settle();
+    expect(allText(tree)).toContain('Sponsored');
+    await press(
+      tree,
+      'Sponsored. Train in the new tee' +
+        (advertised.subcategory ? `. ${advertised.subcategory}` : ''),
+    );
+    expect(shopApi.tapBanner).toHaveBeenCalledWith('ad_tee');
+    expect(mockPush).toHaveBeenCalledWith('ProductDetail', { id: 'tee' });
+  });
+
+  test('with no ads the grid is the products alone', async () => {
+    mockRouteParams = { category: 'gym' };
+    shopApi.items.mockResolvedValue(
+      page(shopItems.filter(i => i.category === 'gym')),
+    );
+    const tree = await render(<ShopBrowseScreen />);
+    expect(
+      grid(tree).props.data.every(
+        (row: { kind: string }) => row.kind === 'item',
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('the shop tree (D-127)', () => {
+  test('a department page asks for the department, and a shelf chip narrows it', async () => {
+    stockTree();
+    mockRouteParams = { department: 'men' };
+    const tree = await render(<ShopBrowseScreen />);
+
+    expect(shopApi.items).toHaveBeenLastCalledWith(
+      expect.objectContaining({ department: 'men', category: undefined }),
+    );
+    expect(allText(tree)).toContain('Men');
+
+    await press(tree, 'Clothing, 9');
+    expect(shopApi.items).toHaveBeenLastCalledWith(
+      expect.objectContaining({ department: 'men', category: 'men-clothing' }),
+    );
+  });
+
+  test('a shelf page says where it hangs: Men › Clothing', async () => {
+    stockTree();
+    mockRouteParams = { category: 'men-clothing', subcategory: 'T-shirts' };
+    const tree = await render(<ShopBrowseScreen />);
+
+    expect(shopApi.items).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        category: 'men-clothing',
+        subcategory: 'T-shirts',
+      }),
+    );
+    expect(allText(tree)).toContain('Men › Clothing');
+  });
+
+  test('the categories page opens on its department and every tile opens its place', async () => {
+    stockTree();
+    mockRouteParams = { department: 'sports' };
+    const tree = await render(<ShopCategoriesScreen />);
+    expect(allText(tree)).toContain('Sportswear');
+
+    // Down the rail to Men: its shelves, and their subcategories as tiles.
+    await press(tree, 'Men, 11 rewards');
+    expect(allText(tree)).toContain('T-shirts');
+
+    await press(tree, 'T-shirts, 2 rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopBrowse', {
+      category: 'men-clothing',
+      subcategory: 'T-shirts',
+    });
+    await press(tree, 'Accessories, 4 rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopBrowse', {
+      category: 'men-accessories',
+    });
+    await press(tree, 'View all of Men, 11 rewards');
+    expect(mockNavigate).toHaveBeenLastCalledWith('ShopBrowse', {
+      department: 'men',
+    });
+  });
+});
+
 describe('ShopSearchScreen', () => {
   const type = async (
     tree: ReactTestRenderer.ReactTestRenderer,
@@ -455,7 +657,7 @@ describe('ShopSearchScreen', () => {
     await settle();
     expect(useShopSearchStore.getState().recent).toEqual(['ball']);
 
-    await press(tree, 'Sports');
+    await press(tree, 'Sports Gear');
     expect(shopApi.items).toHaveBeenLastCalledWith(
       expect.objectContaining({ q: 'ball', category: 'sports' }),
     );

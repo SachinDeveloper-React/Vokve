@@ -30,8 +30,13 @@ import type {
   PermissionSnapshot,
   PurchaseLine,
   Quote,
+  ProductDelivery,
+  ProductRelated,
+  ShopAds,
   Review,
   ReviewPage,
+  ShopQuestion,
+  ShopQuestionPage,
   ShopConfig,
   ActivityConfig,
   ActivityGranularity,
@@ -45,6 +50,7 @@ import type {
   ContentTopic,
   ReferralCards,
   CampaignBanners,
+  AppHomeLayout,
   LaunchPopupAction,
   LaunchPopups,
   LaunchPopupTrigger,
@@ -87,6 +93,7 @@ import type {
   ReorderResult,
   ShopCategory,
   ShopCategorySummary,
+  ShopDepartmentSummary,
   ShopItem,
   ShopSort,
   StepGoal,
@@ -452,6 +459,9 @@ export interface NotificationApi {
  * all four from one list (`GET /shop/items`).
  */
 export interface ShopItemsQuery {
+  /** Everything listed under one department — Men, Women, Kids, Sports (D-127). */
+  department?: string;
+  /** Listed on this shelf, as its own place or one of its others. */
   category?: ShopCategory;
   subcategory?: string;
   deals?: boolean;
@@ -469,6 +479,12 @@ export interface ShopItemsQuery {
   cursor?: string;
   /** Rows per page. The server caps it at 100 and defaults to 20. */
   limit?: number;
+}
+
+/** `GET /shop/categories`: the shelves, and the departments above them (D-127). */
+export interface ShopTree {
+  categories: ShopCategorySummary[];
+  departments: ShopDepartmentSummary[];
 }
 
 /** A catalogue page: the rows, the cursor for the next, and how many the whole query holds. */
@@ -489,6 +505,25 @@ export interface ReviewInput {
   rating: number;
   title?: string | null;
   body: string;
+  /**
+   * The photos, by the ids `uploadReviewPhoto` gave back, in order (D-130).
+   * Left out, the photos stay as they were.
+   */
+  photos?: string[];
+}
+
+/** One review photo on its way up: base64 without a `data:` prefix, as an avatar is sent. */
+export interface ReviewPhotoUpload {
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+
+/** Where the shop asks for its sponsored products (D-130): its front, a list, a search. */
+export interface ShopAdsQuery {
+  placement: 'shop' | 'browse' | 'search';
+  department?: string;
+  category?: string;
+  q?: string;
 }
 
 export interface ShopApi {
@@ -501,14 +536,54 @@ export interface ShopApi {
    */
   suggestions(): Promise<ShopSuggestions>;
   item(id: string): Promise<ShopItem>;
-  /** What each shelf holds: counts, in-stock counts, subcategories. */
-  categories(): Promise<ShopCategorySummary[]>;
+  /**
+   * The shop's tree in one read (D-127): what each shelf holds — counts,
+   * in-stock counts, subcategories — and the departments they hang under.
+   * `departments` is empty from a server older than them.
+   */
+  categories(): Promise<ShopTree>;
   /** The till's rules — coin value, coin share, shipping — so prices are drawn the way they are charged. */
   config(): Promise<ShopConfig>;
   reviews(itemId: string, query?: ReviewsQuery): Promise<ReviewPage>;
   /** Creates or replaces the reader's own review of the item. */
   writeReview(itemId: string, input: ReviewInput): Promise<Review>;
   deleteReview(itemId: string): Promise<{ ok: boolean }>;
+  /**
+   * Everything a product page draws under the item (`GET
+   * /shop/items/:id/related`, RULES R21): the parts in the order the panel
+   * set, the offer and promotion banners aimed at it, and the similar /
+   * bought-with / picked-for-you / recently-viewed shelves. Reading it is
+   * also the member opening the page — that is what "Recently viewed" is.
+   */
+  related(itemId: string): Promise<ProductRelated>;
+  /** A banner on a product page was tapped — or a sponsored product anywhere: counted, never refused. */
+  tapBanner(bannerId: string): Promise<{ ok: boolean }>;
+  /**
+   * A product page's "Delivery details" (D-130): where it would go — the
+   * address asked for, else the default — when it would arrive, who sells
+   * it, returns and warranty.
+   */
+  delivery(itemId: string, addressId?: string | null): Promise<ProductDelivery>;
+  /** The sponsored products for one place in the shop (D-130), and how they go in. */
+  ads(query: ShopAdsQuery): Promise<ShopAds>;
+  /** One photo for the reader's review, before the review is saved with it (D-130). */
+  uploadReviewPhoto(
+    itemId: string,
+    photo: ReviewPhotoUpload,
+  ): Promise<{ id: string; url: string }>;
+  /**
+   * Questions about a product (RULES R22): the answered ones, newest answer
+   * first, and on the first page the reader's own still waiting or turned
+   * down.
+   */
+  questions(
+    itemId: string,
+    query?: { cursor?: string; limit?: number },
+  ): Promise<ShopQuestionPage>;
+  /** Asks one; the team answers from the panel, and only then is it public. */
+  askQuestion(itemId: string, question: string): Promise<ShopQuestion>;
+  /** Takes the reader's own question down. */
+  deleteQuestion(itemId: string, questionId: string): Promise<{ ok: boolean }>;
 }
 
 export interface WishlistApi {
@@ -753,7 +828,10 @@ export interface AccountApi {
     stepUpToken?: string,
   ): Promise<SignInMethods>;
   /** Connects the Facebook account a fresh login names (RULES O18). */
-  connectFacebook(proof: FacebookProof, stepUpToken?: string): Promise<SignInMethods>;
+  connectFacebook(
+    proof: FacebookProof,
+    stepUpToken?: string,
+  ): Promise<SignInMethods>;
   /** Connects the identity an `IDENTITY_NOT_LINKED` link token holds. `IDENTITY_LINK_EXPIRED` (410) after 15 minutes. */
   connectIdentity(linkToken: string): Promise<SignInMethods>;
   /**
@@ -969,8 +1047,13 @@ export interface ContentApi {
   referralCards(): Promise<ReferralCards>;
   /** This member's campaign banners — one per place at most, usually none (RULES M13). */
   campaignBanners(): Promise<CampaignBanners>;
+  /** Home's blocks, top to bottom, and the heading over each titled one (RULES P23). */
+  homeLayout(): Promise<AppHomeLayout>;
   /** The member tapped a banner's button or closed it; closed, it does not come back. */
-  campaignBannerAction(id: string, action: 'tap' | 'dismiss'): Promise<{ ok: boolean }>;
+  campaignBannerAction(
+    id: string,
+    action: 'tap' | 'dismiss',
+  ): Promise<{ ok: boolean }>;
   /** What to show as the app opens — a cold start or a return after a while away (RULES M14). */
   popups(trigger: LaunchPopupTrigger): Promise<LaunchPopups>;
   /** It was put on screen, tapped, closed, or turned down for good. */

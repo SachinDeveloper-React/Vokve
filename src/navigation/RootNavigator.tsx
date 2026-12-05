@@ -49,15 +49,19 @@ import { ContactUsScreen } from '../screens/main/ContactUsScreen';
 import { ReportIssueScreen } from '../screens/main/ReportIssueScreen';
 import { AppGuideScreen } from '../screens/main/AppGuideScreen';
 import { PrivacyScreen } from '../screens/main/PrivacyScreen';
+import { ProductAllDetailsScreen } from '../screens/main/ProductAllDetailsScreen';
 import { ProductDetailScreen } from '../screens/main/ProductDetailScreen';
+import { ProductQuestionsScreen } from '../screens/main/ProductQuestionsScreen';
 import { ReviewsScreen } from '../screens/main/ReviewsScreen';
 import { SecurityScreen } from '../screens/main/SecurityScreen';
 import { VerifyPhoneScreen } from '../screens/main/VerifyPhoneScreen';
 import { SupportTicketScreen } from '../screens/main/SupportTicketScreen';
 import { ShopBrowseScreen } from '../screens/main/ShopBrowseScreen';
+import { ShopCategoriesScreen } from '../screens/main/ShopCategoriesScreen';
 import { ShopSearchScreen } from '../screens/main/ShopSearchScreen';
 import { WishlistScreen } from '../screens/main/WishlistScreen';
 import { WriteReviewScreen } from '../screens/main/WriteReviewScreen';
+import { AskQuestionScreen } from '../screens/main/AskQuestionScreen';
 import { StreakDayScreen } from '../screens/main/StreakDayScreen';
 import { StreakHistoryScreen } from '../screens/main/StreakHistoryScreen';
 import { StreakScreen } from '../screens/main/StreakScreen';
@@ -349,7 +353,10 @@ export const RootNavigator = () => {
           {/* The knock sits over whatever is on screen; the wall replaces it. */}
           <UpdateSheet update={softUpdate} onDismiss={dismissUpdate} />
           {/* And the app-open pop-up, over Home as the app opens. */}
-          <LaunchPopupHost navigationRef={navigationRef} enabled={popupsEnabled} />
+          <LaunchPopupHost
+            navigationRef={navigationRef}
+            enabled={popupsEnabled}
+          />
           {/*
         Inside the app, every screen draws the tab bar for itself: these are
         root-stack routes rather than pages inside a tab, so that a tab always
@@ -438,6 +445,11 @@ export const RootNavigator = () => {
                     options={{ animation: 'slide_from_right' }}
                   />
                   <Stack.Screen
+                    name="ShopCategories"
+                    component={ShopCategoriesScreen}
+                    options={{ animation: 'slide_from_right' }}
+                  />
+                  <Stack.Screen
                     name="ShopSearch"
                     component={ShopSearchScreen}
                     options={{ animation: 'fade' }}
@@ -445,6 +457,11 @@ export const RootNavigator = () => {
                   <Stack.Screen
                     name="ProductDetail"
                     component={ProductDetailScreen}
+                    options={{ animation: 'slide_from_right' }}
+                  />
+                  <Stack.Screen
+                    name="ProductAllDetails"
+                    component={ProductAllDetailsScreen}
                     options={{ animation: 'slide_from_right' }}
                   />
                   <Stack.Screen
@@ -485,6 +502,16 @@ export const RootNavigator = () => {
                   <Stack.Screen
                     name="WriteReview"
                     component={WriteReviewScreen}
+                    options={{ animation: 'slide_from_bottom' }}
+                  />
+                  <Stack.Screen
+                    name="ProductQuestions"
+                    component={ProductQuestionsScreen}
+                    options={{ animation: 'slide_from_right' }}
+                  />
+                  <Stack.Screen
+                    name="AskQuestion"
+                    component={AskQuestionScreen}
                     options={{ animation: 'slide_from_bottom' }}
                   />
                   <Stack.Screen

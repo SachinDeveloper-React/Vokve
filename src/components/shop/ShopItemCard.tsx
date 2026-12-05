@@ -1,14 +1,19 @@
-import React, { memo, useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { memo, useCallback, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { ShoppingCart } from 'lucide-react-native';
 import { useCoinBalance } from '../../stores/coinsStore';
-import { spacing, typography, useTheme } from '../../theme';
+import { radius, spacing, typography, useTheme } from '../../theme';
 import { moderateScale } from '../../theme/responsive';
 import type { ShopItem } from '../../types/models';
 import { itemCoinGoal, itemGoalStatus } from '../../utils/coinGoal';
+import { withAlpha } from '../../utils/color';
 import { Box } from '../layout/Box';
 import { HStack, VStack } from '../layout/Stack';
-import { ZStack } from '../layout/ZStack';
 import { AppImage } from '../media/AppImage';
 import { Emoji } from '../media/Emoji';
 import { Icon } from '../media/Icon';
@@ -25,16 +30,29 @@ import { WishlistButton } from './WishlistButton';
 import { useAddToCart } from './useAddToCart';
 
 /**
- * Fixed so every card in the featured row is the same width whatever its
- * title, and so the row scrolls in even steps. Wide enough for a two-word
- * name and a button; narrow enough that the next card peeks in from the edge,
- * which is what tells a user the row scrolls.
+ * A shelf card's width: two and a bit across a phone, so the third peeks in
+ * from the edge and says the row scrolls. Every card in a row is this wide
+ * whatever its title, so the row scrolls in even steps.
  */
-export const SHOP_ITEM_CARD_WIDTH = moderateScale(156);
+export const SHOP_ITEM_CARD_WIDTH = moderateScale(158);
 
-/** The art well: the card's width inside its padding, and a fixed height so every card in a row lines up. */
-const ART_WIDTH = SHOP_ITEM_CARD_WIDTH - spacing.md * 2;
-const ART_HEIGHT = moderateScale(96);
+/**
+ * The photo is square and runs to the card's edges (D-127), the way a
+ * sports retailer's shelf is laid out: product photos are square (RULES
+ * R18), and a square well shows the whole of one where the old landscape
+ * strip cut the top and bottom off every shoe and bottle.
+ */
+const RAIL_ART = SHOP_ITEM_CARD_WIDTH;
+
+/**
+ * The square a grid cell will be before it has measured itself: half the
+ * screen inside the page's gutters, less the cell's own padding. The grids
+ * that use `fill` are all laid out that way, so the first frame is already
+ * the right size and the measurement only corrects a screen that is not.
+ */
+function estimateGridArt(windowWidth: number): number {
+  return Math.floor((windowWidth - spacing.base * 2) / 2 - spacing.xs * 2);
+}
 
 interface Props {
   item: ShopItem;
@@ -86,40 +104,62 @@ ItemGoal.displayName = 'ItemGoal';
  * Sold-out items stay on the shelf with their art dimmed rather than
  * disappearing: a user saving up for one needs to be able to see it.
  */
-export const ShopItemCard = memo(({ item, onPress, fill = false, showGoal = false }: Props) => {
-  const { colors } = useTheme();
-  // How *this* item is bought, not how the shop is (RULES R11).
-  const mode = item.paymentMode;
-  const addToCart = useAddToCart();
-  const handlePress = useCallback(() => onPress(item), [item, onPress]);
-  // A size or a colour is chosen on the item's page, so the button goes there.
-  const needsChoice = item.sizes.length > 0 || item.colors.length > 0;
-  const handleAdd = useCallback(() => {
-    if (needsChoice) {
-      onPress(item);
-      return;
-    }
-    addToCart(item);
-  }, [addToCart, item, needsChoice, onPress]);
+export const ShopItemCard = memo(
+  ({ item, onPress, fill = false, showGoal = false }: Props) => {
+    const { colors, isDark } = useTheme();
+    const { width: windowWidth } = useWindowDimensions();
+    // How *this* item is bought, not how the shop is (RULES R11).
+    const mode = item.paymentMode;
+    const addToCart = useAddToCart();
+    const handlePress = useCallback(() => onPress(item), [item, onPress]);
+    // A size or a colour is chosen on the item's page, so the button goes there.
+    const needsChoice = item.sizes.length > 0 || item.colors.length > 0;
+    const handleAdd = useCallback(() => {
+      if (needsChoice) {
+        onPress(item);
+        return;
+      }
+      addToCart(item);
+    }, [addToCart, item, needsChoice, onPress]);
 
-  return (
-    <Card radius="xl" padding="md" style={fill ? styles.fill : styles.card}>
-      <VStack gap="sm" flex={1}>
+    // A grid cell's square is its own width, which only the layout knows.
+    const [measured, setMeasured] = useState<number | null>(null);
+    const onLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        if (!fill) return;
+        const next = Math.floor(event.nativeEvent.layout.width);
+        setMeasured(current => (current === next ? current : next));
+      },
+      [fill],
+    );
+    const art = fill ? measured ?? estimateGridArt(windowWidth) : RAIL_ART;
+
+    return (
+      <Card
+        radius="lg"
+        padding="md"
+        onLayout={onLayout}
+        style={[styles.card, fill ? styles.fill : styles.rail]}
+      >
+        {/* The whole card opens the item — photo, name, stars and price —
+            not the photo alone (D-130); only the heart and the button
+            below do something else. */}
         <Pressable
           onPress={handlePress}
           feedback="opacity"
           accessibilityRole="button"
           accessibilityLabel={`${item.title}, view details`}
+          style={styles.open}
         >
-          <ZStack anchor="bottomLeft" style={!item.inStock && styles.soldOut}>
+          <View style={[styles.art, { width: art, height: art }]}>
             {item.images.length > 0 ? (
               // The cover photo, the same one the item's page opens on. The
               // emoji stays as the fallback for a photo that fails to load.
               <AppImage
                 uri={item.images[0]}
-                width={fill ? '100%' : ART_WIDTH}
-                height={ART_HEIGHT}
-                radius="lg"
+                width={art}
+                height={art}
+                radius="none"
                 resizeMode="cover"
                 fallback={
                   <Emoji size="xl" label={item.title}>
@@ -130,8 +170,7 @@ export const ShopItemCard = memo(({ item, onPress, fill = false, showGoal = fals
             ) : (
               <Box
                 bg="muted"
-                radius="lg"
-                style={fill ? styles.artFill : styles.art}
+                style={[styles.emojiWell, { width: art, height: art }]}
               >
                 <Emoji size="xl" label={item.title}>
                   {item.emoji}
@@ -139,54 +178,89 @@ export const ShopItemCard = memo(({ item, onPress, fill = false, showGoal = fals
               </Box>
             )}
 
-            {item.badge ? (
-              <Box p="sm">
-                <ShopItemBadge badge={item.badge} />
-              </Box>
+            {!item.inStock ? (
+              // Sold out stays on the shelf, washed over rather than hidden:
+              // somebody saving up for it needs to be able to find it.
+              <View
+                style={[
+                  styles.soldOut,
+                  {
+                    backgroundColor: withAlpha(
+                      colors.card,
+                      isDark ? 0.55 : 0.6,
+                    ),
+                  },
+                ]}
+              >
+                <Box px="sm" py="xxs" radius="pill" bg="muted">
+                  <AppText variant="miniMicro" color="textSecondary">
+                    Sold out
+                  </AppText>
+                </Box>
+              </View>
             ) : null}
-          </ZStack>
+
+            {item.badge ? (
+              <View style={styles.badge}>
+                <ShopItemBadge badge={item.badge} />
+              </View>
+            ) : null}
+          </View>
+
+          <VStack gap="xxs" flex={1} style={styles.body}>
+            {item.subcategory ? (
+              // What kind of thing it is, the line a retailer's card leads with.
+              <AppText
+                variant="miniMicro"
+                color="textTertiary"
+                numberOfLines={1}
+              >
+                {item.subcategory.toUpperCase()}
+              </AppText>
+            ) : null}
+            <AppText variant="body" numberOfLines={2} style={styles.title}>
+              {item.title}
+            </AppText>
+            <RatingStars
+              value={item.rating.average}
+              count={item.rating.count}
+              emptyLabel="No reviews yet"
+            />
+            <VStack gap="xxs" flex={1} justify="end" style={styles.price}>
+              {mode === 'coins' ? (
+                // A coins-only item prices in coins: the rupees would be a
+                // figure nobody pays.
+                <CoinAmount
+                  amount={item.coinPrice}
+                  size="md"
+                  tint={colors.brandAccent}
+                  withUnit
+                />
+              ) : (
+                <Price
+                  price={item.price}
+                  mrp={item.mrp}
+                  currency={item.currency}
+                  size="sm"
+                />
+              )}
+              {mode === 'mixed' && item.coinsMax > 0 ? (
+                <HStack align="center" gap="xxs">
+                  <AppText variant="micro" color="textSecondary">
+                    up to
+                  </AppText>
+                  <CoinAmount amount={item.coinsMax} size="sm" />
+                </HStack>
+              ) : null}
+              {showGoal ? <ItemGoal item={item} /> : null}
+            </VStack>
+          </VStack>
         </Pressable>
 
+        {/* After the card's body, so it sits on top and keeps its own tap. */}
         <View style={styles.heart}>
           <WishlistButton item={item} size="sm" raised />
         </View>
-
-        <VStack gap="xs" flex={1}>
-          <AppText variant="bodyStrong" numberOfLines={2} style={styles.title}>
-            {item.title}
-          </AppText>
-          <RatingStars
-            value={item.rating.average}
-            count={item.rating.count}
-            emptyLabel="No reviews yet"
-          />
-          {mode === 'coins' ? (
-            // A coins-only shop prices in coins: the rupees would be a
-            // figure nobody pays.
-            <CoinAmount
-              amount={item.coinPrice}
-              size="md"
-              tint={colors.brandAccent}
-              withUnit
-            />
-          ) : (
-            <Price
-              price={item.price}
-              mrp={item.mrp}
-              currency={item.currency}
-              size="sm"
-            />
-          )}
-          {mode === 'mixed' && item.coinsMax > 0 ? (
-            <HStack align="center" gap="xxs">
-              <AppText variant="micro" color="textSecondary">
-                up to
-              </AppText>
-              <CoinAmount amount={item.coinsMax} size="sm" />
-            </HStack>
-          ) : null}
-          {showGoal ? <ItemGoal item={item} /> : null}
-        </VStack>
 
         <Button
           label={
@@ -213,34 +287,40 @@ export const ShopItemCard = memo(({ item, onPress, fill = false, showGoal = fals
           }
           onPress={handleAdd}
         />
-      </VStack>
-    </Card>
-  );
-});
+      </Card>
+    );
+  },
+);
 
 ShopItemCard.displayName = 'ShopItemCard';
 
 /**
- * Three measurements the primitives have no tokens for: the card's fixed
- * width, the art well's height, and a two-line floor under the title so a
- * one-line name does not pull its price up out of line with its neighbours.
+ * What the primitives have no tokens for: the photo running to the card's
+ * edges (the card's own padding pulled back around it), the two-line floor
+ * under the title so a one-line name does not pull its price out of line
+ * with its neighbours, and the wash over a sold-out photo.
  */
 const styles = StyleSheet.create({
-  card: { width: SHOP_ITEM_CARD_WIDTH },
+  card: { overflow: 'hidden' },
+  rail: { width: SHOP_ITEM_CARD_WIDTH },
   fill: { flex: 1 },
+  open: { flex: 1 },
   art: {
-    width: ART_WIDTH,
-    height: ART_HEIGHT,
+    marginTop: -spacing.md,
+    marginHorizontal: -spacing.md,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    overflow: 'hidden',
+  },
+  emojiWell: { alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: spacing.sm, left: spacing.sm },
+  heart: { position: 'absolute', top: spacing.sm, right: spacing.sm },
+  soldOut: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  artFill: {
-    alignSelf: 'stretch',
-    height: ART_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heart: { position: 'absolute', top: spacing.xs, right: spacing.xs },
-  title: { minHeight: typography.bodyStrong.lineHeight * 2 },
-  soldOut: { opacity: 0.5 },
+  body: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  title: { minHeight: typography.body.lineHeight * 2 },
+  price: { paddingTop: spacing.xxs },
 });

@@ -12,11 +12,28 @@ import { StepTrackingPromptCard } from '../../components/steps/StepTrackingPromp
 import { CampaignBanner } from '../../components/campaign/CampaignBanner';
 import { ReferralPromoCard } from '../../components/referral/ReferralPromoCard';
 import { WishlistGoalsCard } from '../../components/shop/WishlistGoalsCard';
+import {
+  HomeChallengesSection,
+  HomeFoodsSection,
+  HomeLeaderboardSection,
+  HomeProductsSection,
+} from '../../components/home/HomeSections';
 import { Screen } from '../../components/ui/Screen';
-import { useReferralCard, useTip } from '../../hooks/useContent';
+import {
+  useHomeLayout,
+  useReferralCard,
+  useTip,
+  type DrawableHomeSection,
+} from '../../hooks/useContent';
 import { useLogWater } from '../../hooks/useLogWater';
 import { useRefreshOnFocus } from '../../hooks/useRefreshOnFocus';
+import { track } from '../../services/analytics';
 import { syncStepsNow } from '../../services/steps';
+import { useMealDraftStore } from '../../stores/mealDraftStore';
+import {
+  DEFAULT_APP_HOME_LAYOUT,
+  type FoodSuggestion,
+} from '../../types/models';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import { useCurrentUser } from '../../stores/authStore';
 import { useCoinBalance, useCoinsStore } from '../../stores/coinsStore';
@@ -56,6 +73,13 @@ const refreshSavingFor = () => {
   }
 };
 
+/** The heading over a titled block: the server's, else the one it ships. */
+const titleOf = (section: DrawableHomeSection): string =>
+  section.title ??
+  DEFAULT_APP_HOME_LAYOUT.sections.find(entry => entry.id === section.id)
+    ?.title ??
+  '';
+
 const makeStyles = ({ spacing }: ThemeShape) =>
   StyleSheet.create({
     content: { paddingBottom: spacing.xxxl, gap: spacing.md },
@@ -89,6 +113,12 @@ export const HomeScreen = () => {
   const serverWeek = useServerWeek();
   const stepPrompt = useStepPrompt();
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped by a pull: the blocks that read for themselves read again.
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Which blocks, in what order, under which headings — the operator's
+  // (RULES P23).
+  const layout = useHomeLayout();
+  const todayDate = todayIso();
 
   const motivation = useTip('motivation');
   // What the member is saving for, against the coins they hold (RULES R20).
@@ -125,6 +155,7 @@ export const HomeScreen = () => {
   // answer back, the streak with it.
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setRefreshKey(key => key + 1);
     try {
       await Promise.all([
         syncStepsNow(),
@@ -205,6 +236,150 @@ export const HomeScreen = () => {
     [navigation],
   );
 
+  /** A product off the recommended shelf — counted, so the panel can see the shelf work. */
+  const onOpenPick = useCallback(
+    (id: string) => {
+      track('home_pick_opened', { section: 'products', id });
+      navigation.navigate('ProductDetail', { id });
+    },
+    [navigation],
+  );
+
+  const onOpenShop = useCallback(
+    () => navigation.navigate('Main', { screen: 'Shop' }),
+    [navigation],
+  );
+
+  /**
+   * A suggested food: carried to Add Meal to be finished there, as the
+   * Nutrition screen's own list does — a meal is a slot and a portion, and
+   * neither is a thing a card on Home knows.
+   */
+  const onPickFood = useCallback(
+    (suggestion: FoodSuggestion) => {
+      track('home_pick_opened', { section: 'foods', id: suggestion.food.id });
+      useMealDraftStore.getState().add(suggestion.food);
+      navigation.navigate('AddMeal', { date: todayDate });
+    },
+    [navigation, todayDate],
+  );
+
+  const onOpenChallenge = useCallback(
+    (id: string) => navigation.navigate('ChallengeDetail', { id, date: todayDate }),
+    [navigation, todayDate],
+  );
+
+  const onOpenLeaderboard = useCallback(
+    () => navigation.navigate('LeaderboardBoard'),
+    [navigation],
+  );
+
+  /** One block of the operator's layout, drawn. */
+  const renderSection = (section: DrawableHomeSection) => {
+    const title = titleOf(section);
+    switch (section.id) {
+      case 'stepGoal':
+        return (
+          <StepGoalCard
+            steps={today.shown}
+            goal={stepGoal}
+            onEditGoal={onEditGoal}
+          />
+        );
+      case 'activity':
+        return (
+          <ActivityMetricsRow
+            distanceKm={today.distanceKm}
+            activeMinutes={today.activeMinutes}
+            caloriesBurned={today.caloriesBurned}
+            onPressAnalysis={onOpenAnalytics}
+          />
+        );
+      case 'savingFor':
+        // Steps make coins, and this is what the coins are for: the bar
+        // that moved since the last walk. Nothing is drawn until something
+        // saved takes coins.
+        return (
+          <WishlistGoalsCard
+            items={savedItems}
+            balance={balance}
+            onPressItem={onOpenProduct}
+            onPressViewAll={onOpenWishlist}
+          />
+        );
+      case 'weeklySteps':
+        return (
+          <WeeklyStepsChart
+            data={week}
+            goal={stepGoal}
+            onPressDay={onOpenAnalyticsDay}
+          />
+        );
+      case 'quickActions':
+        return (
+          <QuickActionsRow
+            streakDays={currentStreak}
+            onPressChallenges={onOpenChallenges}
+            onPressNutrition={onOpenNutrition}
+            onPressHealth={onOpenHealth}
+            onPressStreaks={onOpenStreak}
+          />
+        );
+      case 'challenges':
+        return (
+          <HomeChallengesSection
+            title={title}
+            refreshKey={refreshKey}
+            date={todayDate}
+            onPressChallenge={onOpenChallenge}
+            onPressViewAll={onOpenChallenges}
+          />
+        );
+      case 'foods':
+        return (
+          <HomeFoodsSection
+            title={title}
+            refreshKey={refreshKey}
+            date={todayDate}
+            onPressFood={onPickFood}
+            onPressViewAll={onOpenNutrition}
+          />
+        );
+      case 'hydration':
+        return (
+          <HydrationCard
+            consumedMl={consumedMl}
+            goalMl={waterGoalMl}
+            onAdd={water.logWater}
+            onPressDetails={onOpenHydration}
+          />
+        );
+      case 'products':
+        return (
+          <HomeProductsSection
+            title={title}
+            refreshKey={refreshKey}
+            onPressItem={onOpenPick}
+            onPressViewAll={onOpenShop}
+          />
+        );
+      case 'leaderboard':
+        return (
+          <HomeLeaderboardSection
+            title={title}
+            refreshKey={refreshKey}
+            onPress={onOpenLeaderboard}
+          />
+        );
+      case 'motivation':
+        return motivation ? <MotivationCard quote={motivation.text} /> : null;
+    }
+  };
+
+  // The invite card's "middle" anchor: halfway down whatever the operator
+  // laid out, which on the shipped list is under the 7-day chart.
+  const middleAt = Math.max(0, Math.ceil(layout.length / 2) - 1);
+
   return (
     <Screen edges={['top']}>
       <ScrollView
@@ -243,57 +418,26 @@ export const HomeScreen = () => {
           onPress={onOpenReferral}
         />
 
-        <StepGoalCard
-          steps={today.shown}
-          goal={stepGoal}
-          onEditGoal={onEditGoal}
-        />
+        {layout.map((section, index) => (
+          <React.Fragment key={section.id}>
+            {renderSection(section)}
+            {index === middleAt ? (
+              <ReferralPromoCard
+                card={referralCard}
+                at="middle"
+                onPress={onOpenReferral}
+              />
+            ) : null}
+          </React.Fragment>
+        ))}
+        {layout.length === 0 ? (
+          <ReferralPromoCard
+            card={referralCard}
+            at="middle"
+            onPress={onOpenReferral}
+          />
+        ) : null}
 
-        <ActivityMetricsRow
-          distanceKm={today.distanceKm}
-          activeMinutes={today.activeMinutes}
-          caloriesBurned={today.caloriesBurned}
-          onPressAnalysis={onOpenAnalytics}
-        />
-
-        {/* Steps make coins, and this is what the coins are for: the
-            bar that moved since the last walk. Nothing is drawn until
-            something saved takes coins. */}
-        <WishlistGoalsCard
-          items={savedItems}
-          balance={balance}
-          onPressItem={onOpenProduct}
-          onPressViewAll={onOpenWishlist}
-        />
-
-        <WeeklyStepsChart
-          data={week}
-          goal={stepGoal}
-          onPressDay={onOpenAnalyticsDay}
-        />
-
-        <ReferralPromoCard
-          card={referralCard}
-          at="middle"
-          onPress={onOpenReferral}
-        />
-
-        <QuickActionsRow
-          streakDays={currentStreak}
-          onPressChallenges={onOpenChallenges}
-          onPressNutrition={onOpenNutrition}
-          onPressHealth={onOpenHealth}
-          onPressStreaks={onOpenStreak}
-        />
-
-        <HydrationCard
-          consumedMl={consumedMl}
-          goalMl={waterGoalMl}
-          onAdd={water.logWater}
-          onPressDetails={onOpenHydration}
-        />
-
-        {motivation ? <MotivationCard quote={motivation.text} /> : null}
         <ReferralPromoCard card={referralCard} onPress={onOpenReferral} />
       </ScrollView>
 

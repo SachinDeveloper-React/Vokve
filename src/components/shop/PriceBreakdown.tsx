@@ -38,11 +38,13 @@ interface Props {
   emptyCouponLabel?: string;
   /** Drawn in place of the last row's figure — the till's "You pay" in coins. */
   total?: React.ReactNode;
+  /** Ends with "You save … on this order" when anything is off the list price. */
+  showSaving?: boolean;
 }
 
 /**
  * The till's arithmetic, line by line, in the order it happens: the goods
- * at list price, the saving, the goods, the coupon, the shipping, the
+ * at list price (in coins too, D-130), the saving, the goods, the coupon, the shipping, the
  * coins, and what is left to pay in money (RULES R11–R13, R16). An order
  * from a coins-only shop reads in coins, from the server's own coin rows.
  *
@@ -58,6 +60,7 @@ export const PriceBreakdown = memo(
     itemsLabel = 'Items',
     emptyCouponLabel,
     total,
+    showSaving = false,
   }: Props) => {
     const { colors } = useTheme();
     const money = (paise: number) => formatMoney(paise, figures.currency);
@@ -73,6 +76,16 @@ export const PriceBreakdown = memo(
       rows.push({ label: 'Total Items', value: String(count) });
     }
     if (inCoins) {
+      // The list price and what is off it, in coins (D-130), where the
+      // server priced the goods under their MRP.
+      if (inCoins.mrp > inCoins.goods) {
+        rows.push({ label: 'Price (MRP)', value: coins(inCoins.mrp) });
+        rows.push({
+          label: 'Discount',
+          value: `− ${coins(inCoins.mrp - inCoins.goods)}`,
+          tone: 'success',
+        });
+      }
       rows.push({ label: itemsLabel, value: coins(inCoins.goods) });
       if (figures.coupon && inCoins.discount > 0) {
         rows.push({
@@ -119,6 +132,10 @@ export const PriceBreakdown = memo(
     if (emptyCouponLabel && !couponApplied) {
       rows.push({ label: emptyCouponLabel, value: '—', tone: 'muted' });
     }
+    // What the list price and the coupon take off, together.
+    const saving = inCoins
+      ? Math.max(0, inCoins.mrp - inCoins.goods) + inCoins.discount
+      : figures.discount + (figures.coupon?.discount ?? 0);
 
     return (
       <VStack gap="sm">
@@ -149,6 +166,13 @@ export const PriceBreakdown = memo(
             </AppText>
           )}
         </HStack>
+        {showSaving && saving > 0 ? (
+          <AppText variant="caption" style={{ color: colors.success }}>
+            {`You save ${
+              inCoins ? coins(saving) : money(saving)
+            } on this order`}
+          </AppText>
+        ) : null}
       </VStack>
     );
   },

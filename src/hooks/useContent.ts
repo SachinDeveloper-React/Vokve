@@ -1,5 +1,11 @@
 import { contentApi } from '../services/api/endpoints';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import {
+  APP_HOME_SECTION_IDS,
+  DEFAULT_APP_HOME_LAYOUT,
+  type AppHomeSection,
+  type AppHomeSectionId,
+} from '../types/models';
 import type {
   CampaignBanner,
   CampaignPlacement,
@@ -86,4 +92,29 @@ export function useCampaignBanner(placement: CampaignPlacement): {
   }, [id]);
 
   return { banner, close, tapped };
+}
+
+/** One of Home's blocks this build can draw, by its id. */
+export type DrawableHomeSection = AppHomeSection & { id: AppHomeSectionId };
+
+const isDrawable = (section: AppHomeSection): section is DrawableHomeSection =>
+  (APP_HOME_SECTION_IDS as readonly string[]).includes(section.id);
+
+/**
+ * Home's blocks, top to bottom, as the operator last left them
+ * (`GET /content/home`, RULES P23).
+ *
+ * Until the server has answered — the first launch, offline, or a server
+ * from before the layout existed — Home draws the shipped list, which is
+ * what an untouched panel would have sent. A block this build cannot draw
+ * (a later server's) is skipped rather than drawn blank, and an answer that
+ * switches everything off is drawn as asked: an empty Home is the
+ * operator's call, not a failure to fall back from.
+ */
+export function useHomeLayout(): DrawableHomeSection[] {
+  const { data } = useServerRead('home-layout', () => contentApi.homeLayout());
+  return useMemo(
+    () => (data ?? DEFAULT_APP_HOME_LAYOUT).sections.filter(isDrawable),
+    [data],
+  );
 }

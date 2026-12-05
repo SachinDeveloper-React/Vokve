@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReviewSort } from '../services/api/contracts';
 import { shopApi } from '../services/api/endpoints';
 import { toApiError } from '../services/api/errors';
-import type { Review, ReviewSummary } from '../types/models';
+import type { Review, ReviewPage, ReviewSummary } from '../types/models';
 
 export const REVIEWS_PAGE_SIZE = 10;
 
@@ -12,6 +12,10 @@ export interface Reviews {
   summary: ReviewSummary | null;
   /** The reader's own review, if they have written one. */
   mine: Review | null;
+  /** The newest published photos across the reviews — "Customer photos" (D-130). */
+  photos: ReviewPage['photos'];
+  /** Every published photo on the item. */
+  photoCount: number;
   isLoading: boolean;
   isLoadingMore: boolean;
   error: string | null;
@@ -35,6 +39,8 @@ export function useReviews(
   const [reviews, setReviews] = useState<Review[]>([]);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [mine, setMine] = useState<Review | null>(null);
+  const [photos, setPhotos] = useState<ReviewPage['photos']>([]);
+  const [photoCount, setPhotoCount] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setLoading] = useState(false);
   const [isLoadingMore, setLoadingMore] = useState(false);
@@ -59,6 +65,12 @@ export function useReviews(
         );
         setSummary(page.summary);
         setMine(page.mine);
+        // The strip comes with the first page only.
+        if (isFirst) {
+          // An answer from before D-130 has neither.
+          setPhotos(page.photos ?? []);
+          setPhotoCount(page.photoCount ?? 0);
+        }
         setNextCursor(page.nextCursor);
         setError(null);
       } catch (caught) {
@@ -99,6 +111,8 @@ export function useReviews(
     reviews,
     summary,
     mine,
+    photos,
+    photoCount,
     isLoading,
     isLoadingMore,
     error,

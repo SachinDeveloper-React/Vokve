@@ -73,6 +73,61 @@ test('a stored shop from an older build is read back with the new fields default
   });
 });
 
+test('a stored shop tree in the wrong shape is dropped and fetched again, not drawn', async () => {
+  const shelf = {
+    category: 'men-clothing',
+    label: 'Clothing',
+    icon: 'shirt',
+    sort: 1,
+    department: 'men',
+    imageUrl: null,
+    count: 2,
+    inStock: 2,
+    subcategories: [],
+  };
+  // The whole answer stored where the list of shelves goes: `.map` on it
+  // was the shop tab's crash.
+  mmkvStorage.setItem(
+    'vokve.shop',
+    JSON.stringify({
+      state: {
+        items: [],
+        categories: { categories: [shelf], departments: [] },
+        departments: [],
+        config: SHOP_CONFIG,
+        syncedAt: new Date().toISOString(),
+      },
+      version: 3,
+    }),
+  );
+  await useShopStore.persist.rehydrate();
+  expect(useShopStore.getState()).toMatchObject({
+    categories: null,
+    departments: [],
+    syncedAt: null,
+  });
+
+  // A good tree survives; a cache from before departments is refetched.
+  mmkvStorage.setItem(
+    'vokve.shop',
+    JSON.stringify({
+      state: {
+        items: [],
+        categories: [shelf],
+        config: SHOP_CONFIG,
+        syncedAt: new Date().toISOString(),
+      },
+      version: 3,
+    }),
+  );
+  await useShopStore.persist.rehydrate();
+  expect(useShopStore.getState().categories).toEqual([shelf]);
+  expect(useShopStore.getState()).toMatchObject({
+    departments: null,
+    syncedAt: null,
+  });
+});
+
 test('a stored basket from an older build gets its lines a colour', async () => {
   mmkvStorage.setItem(
     'vokve.cart',

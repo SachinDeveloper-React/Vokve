@@ -19,6 +19,8 @@ const MAX_ROWS = 3;
 
 interface Props {
   challenges: Challenge[];
+  /** The panel's heading — Home's is the server's (RULES P23). */
+  title?: string;
   /**
    * How many rows to draw. The full list screen passes the lot; the board
    * takes the default, which is what "View All" exists to get past.
@@ -39,7 +41,13 @@ interface Props {
  * still move today.
  */
 export const ActiveChallengesCard = memo(
-  ({ challenges, max = MAX_ROWS, onPressViewAll, onPressChallenge }: Props) => {
+  ({
+    challenges,
+    title = 'Active Challenges',
+    max = MAX_ROWS,
+    onPressViewAll,
+    onPressChallenge,
+  }: Props) => {
     const { colors } = useTheme();
     const foreground = darkColors.tierForeground;
     const visible = challenges.slice(0, max);
@@ -54,7 +62,7 @@ export const ActiveChallengesCard = memo(
               variant="label"
               style={{ color: withAlpha(foreground, 0.72) }}
             >
-              Active Challenges
+              {title}
             </AppText>
 
             {onPressViewAll ? (

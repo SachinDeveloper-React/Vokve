@@ -12,21 +12,32 @@ import { ChevronLeft, History, Search, X } from 'lucide-react-native';
 import { Pressable } from '../../components/form/Pressable';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { Icon } from '../../components/media/Icon';
-import { shopCategoriesOf } from '../../components/shop/categories';
+import {
+  departmentsOf,
+  MORE_DEPARTMENT,
+  shopCategoriesOf,
+} from '../../components/shop/categories';
 import { ShopCategoryChip } from '../../components/shop/ShopCategoryChip';
 import { ShopItemCard } from '../../components/shop/ShopItemCard';
+import {
+  GridAd,
+  withAds,
+  type ShopGridRow,
+} from '../../components/shop/SponsoredAd';
+import { useOpenShopLink } from '../../components/shop/useOpenShopLink';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Screen } from '../../components/ui/Screen';
 import { useCatalogue } from '../../hooks/useCatalogue';
+import { useShopAds } from '../../hooks/useShopAds';
 import { track } from '../../services/analytics';
 import {
   useRecentShopSearches,
   useShopSearchStore,
 } from '../../stores/shopSearchStore';
-import { useShopCategories } from '../../stores/shopStore';
+import { useShopCategories, useShopDepartments } from '../../stores/shopStore';
 import {
   radius,
   typography,
@@ -74,6 +85,12 @@ const DEBOUNCE_MS = 250;
 /** Shorter than this and the server would match half the shop. */
 const MIN_QUERY_LENGTH = 2;
 
+/** An ad takes the whole row of the two-across grid. */
+const spanAds = (layout: { span?: number }, row: ShopGridRow) => {
+  if (row.kind === 'ad') layout.span = 2;
+};
+const rowType = (row: ShopGridRow) => row.kind;
+
 /**
  * Search across the whole catalogue — or one shelf of it.
  *
@@ -96,8 +113,23 @@ export const ShopSearchScreen = () => {
 
   // The shelves the server is carrying: the chips are the shop's shelves,
   // and those are rows an operator writes rather than a list shipped here.
+  // Where the shop has departments (D-127) the chips are those — Men,
+  // Women, Kids, Sports: four chips that cover everything, where the shelves
+  // would be a dozen that wrap onto three lines.
   const summaries = useShopCategories();
-  const categories = useMemo(() => shopCategoriesOf(summaries), [summaries]);
+  const rawDepartments = useShopDepartments();
+  const departments = useMemo(
+    () =>
+      departmentsOf(rawDepartments, summaries).filter(
+        entry => entry.value !== MORE_DEPARTMENT,
+      ),
+    [rawDepartments, summaries],
+  );
+  const byDepartment = departments.length > 0;
+  const categories = useMemo(
+    () => (byDepartment ? departments : shopCategoriesOf(summaries)),
+    [byDepartment, departments, summaries],
+  );
 
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
@@ -117,11 +149,20 @@ export const ShopSearchScreen = () => {
 
   // A search that ran is worth offering back — once its results have landed.
   const searchQuery = useMemo(
-    () => ({ q: query || undefined, category: category ?? undefined }),
-    [category, query],
+    () => ({
+      q: query || undefined,
+      ...(byDepartment
+        ? { department: category ?? undefined }
+        : { category: category ?? undefined }),
+    }),
+    [byDepartment, category, query],
   );
   const isSearching = query.length >= MIN_QUERY_LENGTH;
   const catalogue = useCatalogue(searchQuery, isSearching);
+  const adsQuery = useMemo(
+    () => (isSearching ? { placement: 'search' as const, q: query } : null),
+    [isSearching, query],
+  );
   useEffect(() => {
     if (isSearching && !catalogue.isLoading && catalogue.total !== null) {
       remember(query);
@@ -166,15 +207,26 @@ export const ShopSearchScreen = () => {
     [],
   );
 
-  const renderItem = useCallback<ListRenderItem<ShopItem>>(
-    ({ item }) => (
-      <View style={styles.cell}>
-        <ShopItemCard item={item} onPress={onOpenItem} fill />
-      </View>
-    ),
-    [onOpenItem, styles.cell],
+  // Sponsored products every few rows (D-130), across both columns.
+  const ads = useShopAds(adsQuery);
+  const onPressAd = useOpenShopLink();
+  const rows = useMemo(
+    () => withAds(catalogue.items, ads?.ads, ads?.every ?? 0),
+    [ads, catalogue.items],
   );
-  const keyExtractor = useCallback((item: ShopItem) => item.id, []);
+  const adLabel = ads?.label ?? 'Sponsored';
+  const renderItem = useCallback<ListRenderItem<ShopGridRow>>(
+    ({ item: row }) =>
+      row.kind === 'ad' ? (
+        <GridAd ad={row.ad} label={adLabel} onPress={onPressAd} />
+      ) : (
+        <View style={styles.cell}>
+          <ShopItemCard item={row.item} onPress={onOpenItem} fill />
+        </View>
+      ),
+    [adLabel, onOpenItem, onPressAd, styles.cell],
+  );
+  const keyExtractor = useCallback((row: ShopGridRow) => row.key, []);
 
   const header = useMemo(
     () => (
@@ -396,10 +448,12 @@ export const ShopSearchScreen = () => {
   return (
     <Screen edges={['top']}>
       <FlashList
-        data={isSearching ? catalogue.items : []}
+        data={isSearching ? rows : []}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         numColumns={2}
+        getItemType={rowType}
+        overrideItemLayout={spanAds}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={isSearching ? footer : null}

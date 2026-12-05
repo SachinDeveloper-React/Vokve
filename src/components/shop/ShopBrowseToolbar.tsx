@@ -73,11 +73,19 @@ const Chip = memo(
 
 Chip.displayName = 'ShopBrowseChip';
 
+/** One chip of the narrowing row: a subcategory of a shelf, or a shelf of a department (D-127). */
+export interface BrowseChip {
+  value: string;
+  label: string;
+  count: number;
+}
+
 interface Props {
-  /** The shelf's subcategories, in catalogue order. Empty hides the row. */
-  subcategories: readonly { name: string; count: number }[];
-  subcategory: string | null;
-  onChangeSubcategory: (subcategory: string | null) => void;
+  /** What the page can be narrowed to, in catalogue order. Empty hides the row. */
+  chips: readonly BrowseChip[];
+  /** The chip in force; null is "All". */
+  chip: string | null;
+  onChangeChip: (value: string | null) => void;
   sort: ShopSort;
   onPressSort: () => void;
   inStockOnly: boolean;
@@ -97,9 +105,9 @@ interface Props {
  */
 export const ShopBrowseToolbar = memo(
   ({
-    subcategories,
-    subcategory,
-    onChangeSubcategory,
+    chips,
+    chip,
+    onChangeChip,
     sort,
     onPressSort,
     inStockOnly,
@@ -108,31 +116,24 @@ export const ShopBrowseToolbar = memo(
     onPressFilters,
   }: Props) => {
     const { colors } = useTheme();
-    const clearSubcategory = useCallback(
-      () => onChangeSubcategory(null),
-      [onChangeSubcategory],
-    );
+    const clearChip = useCallback(() => onChangeChip(null), [onChangeChip]);
 
     return (
       <>
-        {subcategories.length > 0 ? (
+        {chips.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.row}
           >
-            <Chip
-              label="All"
-              selected={subcategory === null}
-              onPress={clearSubcategory}
-            />
-            {subcategories.map(entry => (
+            <Chip label="All" selected={chip === null} onPress={clearChip} />
+            {chips.map(entry => (
               <Chip
-                key={entry.name}
-                label={`${entry.name} · ${entry.count}`}
-                accessibilityLabel={`${entry.name}, ${entry.count}`}
-                selected={subcategory === entry.name}
-                onPress={() => onChangeSubcategory(entry.name)}
+                key={entry.value}
+                label={`${entry.label} · ${entry.count}`}
+                accessibilityLabel={`${entry.label}, ${entry.count}`}
+                selected={chip === entry.value}
+                onPress={() => onChangeChip(entry.value)}
               />
             ))}
           </ScrollView>

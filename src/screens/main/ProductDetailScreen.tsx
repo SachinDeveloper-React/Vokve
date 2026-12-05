@@ -1,33 +1,44 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  ChevronRight,
   CircleCheck,
   Heart,
+  Info,
+  ListChecks,
   Lock,
-  RotateCcw,
   Ruler,
   Star,
-  Truck,
 } from 'lucide-react-native';
+import { BottomSheet } from '../../components/disclosure/BottomSheet';
 import { useToast } from '../../components/feedback/Toast';
 import { Pressable } from '../../components/form/Pressable';
+import { Divider } from '../../components/layout/Divider';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { Icon } from '../../components/media/Icon';
+import { DeliveryDetailsCard } from '../../components/product/DeliveryDetailsCard';
+import { ProductPriceBlock } from '../../components/product/ProductPriceBlock';
+import { ProductQuestionsSection } from '../../components/product/ProductQuestionsSection';
+import { ProductReviewsSection } from '../../components/product/ProductReviewsSection';
+import { ProductShelf } from '../../components/product/ProductShelf';
+import { BannerCarousel } from '../../components/shop/BannerCarousel';
 import { CoinProgressCard } from '../../components/shop/CoinProgressCard';
 import { ColorSwatchPicker } from '../../components/shop/ColorSwatchPicker';
 import { PayAmount } from '../../components/shop/PayAmount';
-import { ProductFeatureGrid } from '../../components/shop/ProductFeatureGrid';
+import { PriceBreakdown } from '../../components/shop/PriceBreakdown';
+import { ProductFeatureList } from '../../components/shop/ProductFeatureList';
 import { ProductGallery } from '../../components/shop/ProductGallery';
-import {
-  ProductInfoCard,
-  type ProductInfoRow,
-} from '../../components/shop/ProductInfoCard';
+import { type ProductInfoRow } from '../../components/shop/ProductInfoCard';
 import { SPEC_ICONS } from '../../components/shop/productIcons';
 import { ShopPageHeader } from '../../components/shop/ShopPageHeader';
+import { RatingStars } from '../../components/shop/RatingStars';
 import { SizePicker } from '../../components/shop/SizePicker';
+import { SponsoredCarousel } from '../../components/shop/SponsoredAd';
 import { useNotEnoughCoins } from '../../components/shop/useNotEnoughCoins';
+import { useOpenShopLink } from '../../components/shop/useOpenShopLink';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -35,23 +46,37 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Screen } from '../../components/ui/Screen';
 import { useTabBarSpace } from '../../components/navigation/FloatingTabBar';
 import { CoinAmount } from '../../components/wallet/CoinAmount';
+import { useProductRelated } from '../../hooks/useProductPage';
 import { checkoutApi, shopApi } from '../../services/api/endpoints';
+import { useAddressesStore } from '../../stores/addressesStore';
 import { useCoinBalance } from '../../stores/coinsStore';
 import {
   usePaymentMode,
-  useShopConfig,
+  useShopCategories,
+  useShopDepartments,
   useShopItem,
   useShopStore,
 } from '../../stores/shopStore';
+import { trailOf } from '../../components/shop/categories';
 import {
+  fontWeight,
   spacing,
   useTheme,
   useThemedStyles,
   type ThemeShape,
 } from '../../theme';
 import { useIsWishlisted, useWishlistStore } from '../../stores/wishlistStore';
-import type { Quote, ShopItem } from '../../types/models';
-import type { RootStackScreenProps } from '../../types/navigation';
+import type {
+  ProductDelivery,
+  ProductPageSection,
+  ProductRelated,
+  Quote,
+  ShopItem,
+} from '../../types/models';
+import type {
+  RootStackParamList,
+  RootStackScreenProps,
+} from '../../types/navigation';
 import { itemCoinGoal, itemGoalStatus } from '../../utils/coinGoal';
 import { withAlpha } from '../../utils/color';
 import { formatCoins, formatMoney } from '../../utils/format';
@@ -59,7 +84,6 @@ import { formatCoins, formatMoney } from '../../utils/format';
 const makeStyles = ({ spacing: space, colors }: ThemeShape) =>
   StyleSheet.create({
     content: { paddingBottom: space.xl, gap: space.xl },
-    column: { flex: 1 },
     ribbon: {
       alignSelf: 'flex-start',
       paddingVertical: space.xs,
@@ -68,8 +92,6 @@ const makeStyles = ({ spacing: space, colors }: ThemeShape) =>
       backgroundColor: withAlpha(colors.brandAccent, 0.16),
     },
     brand: { color: colors.brandAccent },
-    unit: { fontWeight: '600' },
-    struck: { textDecorationLine: 'line-through' },
     empty: { paddingVertical: space.xl },
     /** Bleeds through the screen's gutter so the rule runs edge to edge. */
     bar: {
@@ -83,13 +105,54 @@ const makeStyles = ({ spacing: space, colors }: ThemeShape) =>
       alignItems: 'center',
       gap: space.base,
     },
+    payLabel: { fontWeight: fontWeight.semibold },
   });
 
 /**
- * One item in full, laid out as a redemption: photos and the facts that
- * sell it side by side, the colour and size to choose, the key features,
- * the product information, and what it will cost with the coins the
- * wallet holds.
+ * The till's figures for one of these, as the price breakdown takes them —
+ * the "Price details" part and the sheet behind "You Pay" show the same.
+ */
+const breakdownOf = (quote: Quote) => ({
+  currency: quote.currency,
+  mrpTotal: quote.mrpTotal,
+  discount: quote.discount,
+  subtotal: quote.subtotal,
+  shipping: quote.shipping,
+  coinsApplied: quote.coinsApplied,
+  coinsValue: quote.coinsValue,
+  payable: quote.payable,
+  coupon: quote.coupon,
+  inCoins: quote.inCoins,
+});
+
+/** A description longer than this opens folded, with "Read more". */
+const DESCRIPTION_FOLD = 180;
+
+/** Headings for a part the server sent without one. */
+const DEFAULT_TITLES: Record<string, string> = {
+  delivery: 'Delivery details',
+  details: 'Product highlights',
+  priceDetails: 'Price details',
+  similar: 'Similar products',
+  reviews: 'Ratings & reviews',
+  questions: 'Questions & answers',
+  moreForYou: 'More products for you',
+  recommended: 'Recommended for you',
+  recentlyViewed: 'Recently viewed',
+};
+
+/**
+ * One item in full, laid out the way a shop app lays a product out (RULES
+ * R21): the photos first, full width, to swipe and open full screen; then
+ * the name, the stars, the price with what is off it, and the colour and
+ * size to choose. Under that come the parts the panel arranges — offer
+ * banners, delivery details, the product's highlights, the price
+ * breakdown, similar products, sponsored products, reviews, questions,
+ * promotion banners, more products for you, recommended and recently
+ * viewed — in its order, under its headings, each one left out when it has
+ * nothing to show. The rest of what the catalogue says about the product —
+ * specifications, warranty, the maker — is a tap away on "All details"
+ * (D-130).
  *
  * The page reads the shelf's copy at once and asks the server for a fresh
  * one on arrival — stock changes by the hour, and a deep link lands here
@@ -112,13 +175,16 @@ export const ProductDetailScreen = () => {
   // it rather than sitting under the glass.
   const tabBarSpace = useTabBarSpace();
   const bottomRoom = Math.max(tabBarSpace, insets.bottom, spacing.base);
-  const navigation = useNavigation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RootStackScreenProps<'ProductDetail'>['route']>();
   const { id } = route.params;
+  // Layout, banners and the shelves under the item — and the open itself,
+  // for "Recently viewed".
+  const { related, sections } = useProductRelated(id);
 
   const cached = useShopItem(id);
   const upsertItem = useShopStore(s => s.upsertItem);
-  const config = useShopConfig();
   const shopMode = usePaymentMode();
   const balance = useCoinBalance();
   const wholeCoins = Math.floor(balance);
@@ -130,10 +196,78 @@ export const ProductDetailScreen = () => {
   // while the item itself has not arrived.
   const mode = item?.paymentMode ?? shopMode;
 
+  // Where the item is filed in the shop's tree (D-127) — "Men › Clothing ›
+  // T-shirts" — so a member can step back up to the rest of that shelf.
+  const summaries = useShopCategories();
+  const departments = useShopDepartments();
+  const trail = useMemo(
+    () =>
+      item
+        ? [
+            ...trailOf(item.category, summaries, departments),
+            ...(item.subcategory ? [item.subcategory] : []),
+          ]
+        : [],
+    [item, summaries, departments],
+  );
+  const onOpenShelf = useCallback(() => {
+    if (!item) return;
+    navigation.navigate('ShopBrowse', {
+      category: item.category,
+      subcategory: item.subcategory ?? undefined,
+    });
+  }, [item, navigation]);
+
   const [color, setColor] = useState<string | null>(null);
   const [size, setSize] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+
+  // Delivery details (D-130) for the member's default address — the one
+  // "Change" swaps, so a new choice reads again here on the way back.
+  const addresses = useAddressesStore(s => s.addresses);
+  const addressesSynced = useAddressesStore(s => s.syncedAt !== null);
+  const hydrateAddresses = useAddressesStore(s => s.hydrateFromServer);
+  const addressId =
+    addresses.find(entry => entry.isDefault)?.id ?? addresses[0]?.id ?? null;
+  const showsDelivery = sections.some(section => section.id === 'delivery');
+  const [delivery, setDelivery] = useState<ProductDelivery | null>(null);
+  const [isDeliveryLoading, setDeliveryLoading] = useState(true);
+  useEffect(() => {
+    if (showsDelivery && !addressesSynced) hydrateAddresses();
+  }, [addressesSynced, hydrateAddresses, showsDelivery]);
+  useEffect(() => {
+    if (!showsDelivery) return undefined;
+    let cancelled = false;
+    setDeliveryLoading(true);
+    shopApi
+      .delivery(id, addressId ?? undefined)
+      .then(result => {
+        if (!cancelled) setDelivery(result);
+      })
+      .catch(() => {
+        if (!cancelled) setDelivery(null);
+      })
+      .finally(() => {
+        if (!cancelled) setDeliveryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [addressId, id, showsDelivery]);
+  const onChangeAddress = useCallback(
+    () => navigation.navigate('Addresses', { select: true }),
+    [navigation],
+  );
+  const onAddAddress = useCallback(
+    () => navigation.navigate('AddressForm'),
+    [navigation],
+  );
+  const onOpenAllDetails = useCallback(
+    () => navigation.navigate('ProductAllDetails', { id }),
+    [id, navigation],
+  );
 
   // How close the wallet is to this item (RULES R20) — the same figure the
   // wishlist and Home draw, so a member who tapped through from a bar sees
@@ -251,7 +385,27 @@ export const ProductDetailScreen = () => {
     });
   }, [color, item, navigation, size]);
 
+  // Another product from a shelf opens over this one, so Back returns here.
+  const onOpenItem = useCallback(
+    (next: ShopItem) => navigation.push('ProductDetail', { id: next.id }),
+    [navigation],
+  );
+  const onPressRating = useCallback(() => {
+    if (!item) return;
+    if (item.rating.count > 0)
+      navigation.navigate('Reviews', { itemId: item.id });
+    else navigation.navigate('WriteReview', { itemId: item.id });
+  }, [item, navigation]);
+
+  // A banner's or an ad's link (RULES R21): a product, a shelf, a page on
+  // the web, a screen — never this same product over itself.
+  const onPressBanner = useOpenShopLink(id);
+
   const short = (quote?.coinsShort ?? 0) > 0;
+  // The ⓘ beside "You Pay" opens the same breakdown as "Price details".
+  const [isFareOpen, setFareOpen] = useState(false);
+  const openFare = useCallback(() => setFareOpen(true), []);
+  const closeFare = useCallback(() => setFareOpen(false), []);
   // The button stays tappable while the wallet is short, and says why. An
   // item not yet saved is offered a place in the wishlist, where its bar
   // shows on Home; one already saved points at the ways to earn.
@@ -280,29 +434,230 @@ export const ProductDetailScreen = () => {
     return rows;
   }, [item]);
 
-  const infoRows = useMemo<ProductInfoRow[]>(() => {
-    if (!item) return [];
-    const rows: ProductInfoRow[] = item.specs.map(spec => ({
-      icon: SPEC_ICONS[spec.icon],
-      label: spec.label,
-      value: spec.value,
-    }));
-    if (config?.deliveryEstimate) {
-      rows.push({
-        icon: Truck,
-        label: 'Delivery',
-        value: config.deliveryEstimate,
-      });
+  // What delivery costs, from the till's own quote for one of these.
+  const chargeLabel = !quote
+    ? null
+    : quote.inCoins
+    ? quote.inCoins.shipping === 0
+      ? 'Free delivery'
+      : `${formatCoins(quote.inCoins.shipping)} coins delivery`
+    : quote.shipping === 0
+    ? 'Free delivery'
+    : `${formatMoney(quote.shipping, quote.currency)} delivery`;
+
+  const longDescription = (item?.description?.length ?? 0) > DESCRIPTION_FOLD;
+  const details = (shown: ShopItem, title: string) => (
+    <VStack gap="xl">
+      {/* The highlights, and the way to everything else (D-130). */}
+      <VStack gap="md">
+        <AppText variant="h3">{title}</AppText>
+        <Card radius="xl" padding="base">
+          <VStack gap="md">
+            {facts.map(fact => (
+              <HStack key={fact.label} gap="sm" align="start">
+                <Icon as={fact.icon} size="sm" color="textSecondary" />
+                <VStack flex={1}>
+                  <AppText variant="caption">{fact.label}</AppText>
+                  <AppText variant="caption" color="textSecondary">
+                    {fact.value}
+                  </AppText>
+                </VStack>
+              </HStack>
+            ))}
+            {shown.description ? (
+              <VStack gap="xxs">
+                <AppText
+                  variant="caption"
+                  color="textSecondary"
+                  numberOfLines={
+                    longDescription && !descriptionOpen ? 4 : undefined
+                  }
+                >
+                  {shown.description}
+                </AppText>
+                {longDescription ? (
+                  <Pressable
+                    onPress={() => setDescriptionOpen(open => !open)}
+                    feedback="opacity"
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      descriptionOpen
+                        ? 'Show less of the description'
+                        : 'Read the whole description'
+                    }
+                  >
+                    <AppText variant="micro" color="primary">
+                      {descriptionOpen ? 'Show less' : 'Read more'}
+                    </AppText>
+                  </Pressable>
+                ) : null}
+              </VStack>
+            ) : null}
+            {facts.length > 0 || shown.description ? <Divider /> : null}
+            <Pressable
+              onPress={onOpenAllDetails}
+              feedback="opacity"
+              accessibilityRole="button"
+              accessibilityLabel="All details: specifications, warranty and manufacturer info"
+            >
+              <HStack align="center" gap="sm">
+                <Icon as={ListChecks} size="md" color="primary" />
+                <VStack flex={1}>
+                  <AppText variant="bodyStrong">All details</AppText>
+                  <AppText variant="micro" color="textSecondary">
+                    Specifications, warranty, manufacturer info
+                  </AppText>
+                </VStack>
+                <Icon as={ChevronRight} size="sm" color="textTertiary" />
+              </HStack>
+            </Pressable>
+          </VStack>
+        </Card>
+      </VStack>
+
+      {goal && goalStatus ? (
+        <CoinProgressCard
+          title="Your Coins"
+          goal={goal}
+          status={goalStatus}
+          footer={
+            isSaved ? (
+              <HStack align="center" gap="xs">
+                <Icon
+                  as={Heart}
+                  size="xs"
+                  tint={colors.destructive}
+                  fill={colors.destructive}
+                />
+                <AppText variant="micro" color="textSecondary">
+                  In your wishlist — tracked on your Home screen
+                </AppText>
+              </HStack>
+            ) : !goal.reached ? (
+              <Pressable
+                onPress={onTrackGoal}
+                feedback="opacity"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Save to wishlist and track your progress on Home"
+              >
+                <HStack align="center" gap="xs">
+                  <Icon as={Heart} size="xs" tint={colors.brandAccent} />
+                  <AppText variant="micro" style={styles.brand}>
+                    Save it to track your progress on Home
+                  </AppText>
+                </HStack>
+              </Pressable>
+            ) : null
+          }
+        />
+      ) : null}
+
+      {shown.features.length > 0 ? (
+        <VStack gap="md">
+          <AppText variant="h3">Key Features</AppText>
+          <ProductFeatureList features={shown.features} />
+        </VStack>
+      ) : null}
+    </VStack>
+  );
+
+  /** One part of the page the panel laid out; null for one with nothing to show, or one this build does not draw. */
+  const renderSection = (
+    section: ProductPageSection,
+    shown: ShopItem,
+    more: ProductRelated | null,
+  ): React.ReactNode => {
+    const title = section.title ?? DEFAULT_TITLES[section.id] ?? '';
+    switch (section.id) {
+      case 'details':
+        return details(shown, title);
+      case 'delivery':
+        return (
+          <DeliveryDetailsCard
+            title={title}
+            delivery={delivery}
+            isLoading={isDeliveryLoading}
+            chargeLabel={chargeLabel}
+            onChangeAddress={onChangeAddress}
+            onAddAddress={onAddAddress}
+          />
+        );
+      case 'priceDetails':
+        // The till's own figures for one of these (D-130): list price,
+        // what is off it, delivery, the total — nothing added up here.
+        return quote ? (
+          <VStack gap="md">
+            <AppText variant="h3">{title}</AppText>
+            <Card radius="xl" padding="base">
+              <PriceBreakdown
+                figures={breakdownOf(quote)}
+                itemsLabel="Selling price"
+                payableLabel={quote.inCoins ? 'Total' : 'To pay'}
+                showSaving
+              />
+            </Card>
+          </VStack>
+        ) : null;
+      case 'ads':
+        return more && more.ads.length > 0 ? (
+          <SponsoredCarousel
+            ads={more.ads}
+            label={more.adLabel}
+            seconds={more.bannerSeconds}
+            onPress={onPressBanner}
+          />
+        ) : null;
+      case 'offers':
+        return more ? (
+          <BannerCarousel
+            banners={more.offers}
+            seconds={more.bannerSeconds}
+            onPress={onPressBanner}
+            label="Offers"
+          />
+        ) : null;
+      case 'promotions':
+        return more ? (
+          <BannerCarousel
+            banners={more.promotions}
+            seconds={more.bannerSeconds}
+            onPress={onPressBanner}
+            label="Promotions"
+          />
+        ) : null;
+      case 'similar':
+      case 'moreForYou':
+      case 'recommended':
+      case 'recentlyViewed':
+        return more ? (
+          <ProductShelf
+            title={title}
+            items={more[section.id]}
+            onPressItem={onOpenItem}
+          />
+        ) : null;
+      case 'reviews':
+        return (
+          <ProductReviewsSection
+            item={shown}
+            title={title}
+            shown={more?.reviewsShown ?? 2}
+          />
+        );
+      case 'questions':
+        return (
+          <ProductQuestionsSection
+            item={shown}
+            title={title}
+            shown={more?.questionsShown ?? 3}
+          />
+        );
+      default:
+        return null;
     }
-    if (config?.returnPolicy) {
-      rows.push({
-        icon: RotateCcw,
-        label: 'Return Policy',
-        value: config.returnPolicy,
-      });
-    }
-    return rows;
-  }, [config, item]);
+  };
 
   return (
     <Screen edges={['top']}>
@@ -331,13 +686,55 @@ export const ProductDetailScreen = () => {
           </Card>
         ) : (
           <>
-            <HStack gap="base" align="start">
-              <View style={styles.column}>
-                <ProductGallery item={item} />
-              </View>
+            <ProductGallery item={item} />
 
-              <VStack gap="md" style={styles.column}>
-                <AppText variant="h2">{item.title}</AppText>
+            <VStack gap="sm">
+              {trail.length > 0 ? (
+                // Where it lives — "Men › Clothing › T-shirts" — and a way
+                // to the rest of that shelf (D-127).
+                <Pressable
+                  onPress={onOpenShelf}
+                  feedback="opacity"
+                  accessibilityRole="link"
+                  accessibilityLabel={`More from ${trail.join(', ')}`}
+                >
+                  <HStack align="center" gap="xxs">
+                    <AppText variant="micro" color="primary" numberOfLines={1}>
+                      {trail.join(' › ')}
+                    </AppText>
+                    <Icon as={ChevronRight} size="xs" color="primary" />
+                  </HStack>
+                </Pressable>
+              ) : null}
+              <AppText variant="h2">{item.title}</AppText>
+              <HStack align="center" gap="sm" wrap>
+                <Pressable
+                  onPress={onPressRating}
+                  feedback="opacity"
+                  hitSlop={6}
+                  accessibilityRole="link"
+                  accessibilityLabel={
+                    item.rating.count > 0
+                      ? `Rated ${item.rating.average.toFixed(1)} from ${
+                          item.rating.count
+                        } reviews. See reviews`
+                      : 'No reviews yet. Write the first review'
+                  }
+                >
+                  <HStack align="center" gap="xs">
+                    {item.rating.count > 0 ? (
+                      <RatingStars
+                        value={item.rating.average}
+                        count={item.rating.count}
+                        size="sm"
+                      />
+                    ) : (
+                      <AppText variant="micro" color="primary">
+                        No reviews yet · Write one
+                      </AppText>
+                    )}
+                  </HStack>
+                </Pressable>
                 {item.ribbon ? (
                   <HStack align="center" gap="xs" style={styles.ribbon}>
                     <Icon as={Star} size="xs" tint={colors.brandAccent} />
@@ -346,119 +743,10 @@ export const ProductDetailScreen = () => {
                     </AppText>
                   </HStack>
                 ) : null}
-                {item.description ? (
-                  <AppText variant="caption" color="textSecondary">
-                    {item.description}
-                  </AppText>
-                ) : null}
+              </HStack>
 
-                {facts.map(fact => (
-                  <HStack key={fact.label} gap="sm" align="start">
-                    <Icon as={fact.icon} size="sm" color="textSecondary" />
-                    <VStack flex={1}>
-                      <AppText variant="caption">{fact.label}</AppText>
-                      <AppText variant="caption" color="textSecondary">
-                        {fact.value}
-                      </AppText>
-                    </VStack>
-                  </HStack>
-                ))}
-
-                <VStack gap="xxs">
-                  <AppText variant="bodyStrong">Price</AppText>
-                  {mode === 'coins' ? (
-                    <HStack align="baseline" gap="xxs" wrap>
-                      <CoinAmount
-                        amount={item.coinPrice}
-                        size="lg"
-                        tint={colors.brandAccent}
-                      />
-                      <AppText
-                        variant="micro"
-                        style={[styles.brand, styles.unit]}
-                      >
-                        coins
-                      </AppText>
-                    </HStack>
-                  ) : (
-                    <HStack align="baseline" gap="xs" wrap>
-                      <AppText variant="h1" style={styles.brand}>
-                        {formatMoney(item.price, item.currency)}
-                      </AppText>
-                      {item.mrp !== null && item.mrp > item.price ? (
-                        <AppText
-                          variant="caption"
-                          color="textTertiary"
-                          style={styles.struck}
-                        >
-                          {formatMoney(item.mrp, item.currency)}
-                        </AppText>
-                      ) : null}
-                    </HStack>
-                  )}
-                  {mode === 'mixed' && item.coinsMax > 0 ? (
-                    <HStack align="center" gap="xxs" wrap>
-                      <AppText variant="micro" color="textSecondary">
-                        {item.coinsMin === 0
-                          ? 'Use up to'
-                          : item.coinsMin >= item.coinsMax
-                          ? 'Takes'
-                          : `Use ${formatCoins(item.coinsMin)} to`}
-                      </AppText>
-                      <CoinAmount
-                        amount={item.coinsMax}
-                        size="sm"
-                        tint={colors.brandAccent}
-                        withUnit
-                      />
-                    </HStack>
-                  ) : null}
-                  {!item.inStock ? (
-                    <AppText variant="micro" color="warning">
-                      Sold out — save it to hear when it is back
-                    </AppText>
-                  ) : null}
-                </VStack>
-              </VStack>
-            </HStack>
-
-            {goal && goalStatus ? (
-              <CoinProgressCard
-                title="Your Coins"
-                goal={goal}
-                status={goalStatus}
-                footer={
-                  isSaved ? (
-                    <HStack align="center" gap="xs">
-                      <Icon
-                        as={Heart}
-                        size="xs"
-                        tint={colors.destructive}
-                        fill={colors.destructive}
-                      />
-                      <AppText variant="micro" color="textSecondary">
-                        In your wishlist — tracked on your Home screen
-                      </AppText>
-                    </HStack>
-                  ) : !goal.reached ? (
-                    <Pressable
-                      onPress={onTrackGoal}
-                      feedback="opacity"
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Save to wishlist and track your progress on Home"
-                    >
-                      <HStack align="center" gap="xs">
-                        <Icon as={Heart} size="xs" tint={colors.brandAccent} />
-                        <AppText variant="micro" style={styles.brand}>
-                          Save it to track your progress on Home
-                        </AppText>
-                      </HStack>
-                    </Pressable>
-                  ) : null
-                }
-              />
-            ) : null}
+              <ProductPriceBlock item={item} mode={mode} />
+            </VStack>
 
             {item.colors.length > 0 ? (
               <VStack gap="md">
@@ -498,19 +786,11 @@ export const ProductDetailScreen = () => {
               </VStack>
             ) : null}
 
-            {item.features.length > 0 ? (
-              <VStack gap="md">
-                <AppText variant="h3">Key Features</AppText>
-                <ProductFeatureGrid features={item.features} />
-              </VStack>
-            ) : null}
-
-            {infoRows.length > 0 ? (
-              <VStack gap="md">
-                <AppText variant="h3">Product Information</AppText>
-                <ProductInfoCard rows={infoRows} />
-              </VStack>
-            ) : null}
+            {sections.map(section => (
+              <React.Fragment key={section.id}>
+                {renderSection(section, item, related)}
+              </React.Fragment>
+            ))}
           </>
         )}
       </ScrollView>
@@ -518,18 +798,45 @@ export const ProductDetailScreen = () => {
       {item ? (
         <View style={[styles.bar, { paddingBottom: bottomRoom }]}>
           <VStack flex={1} gap="xxs">
-            <AppText variant="bodyStrong">You Pay</AppText>
             {quote ? (
-              <PayAmount quote={quote} size="lg" />
+              <Pressable
+                onPress={openFare}
+                feedback="opacity"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="You Pay. See the price breakup"
+              >
+                <HStack align="center" gap="xxs">
+                  <AppText
+                    variant="caption"
+                    color="textSecondary"
+                    style={styles.payLabel}
+                  >
+                    You Pay
+                  </AppText>
+                  <Icon as={Info} size="xs" tint={colors.textSecondary} />
+                </HStack>
+              </Pressable>
+            ) : (
+              <AppText
+                variant="caption"
+                color="textSecondary"
+                style={styles.payLabel}
+              >
+                You Pay
+              </AppText>
+            )}
+            {quote ? (
+              <PayAmount quote={quote} size="md" />
             ) : mode === 'coins' ? (
               <CoinAmount
                 amount={item.coinPrice}
-                size="lg"
+                size="md"
                 tint={colors.brandAccent}
                 withUnit
               />
             ) : (
-              <AppText variant="h2" style={styles.brand}>
+              <AppText variant="h3" style={styles.brand}>
                 {formatMoney(item.price, item.currency)}
               </AppText>
             )}
@@ -587,6 +894,23 @@ export const ProductDetailScreen = () => {
           </VStack>
         </View>
       ) : null}
+
+      <BottomSheet
+        visible={isFareOpen && quote !== null}
+        onClose={closeFare}
+        title={DEFAULT_TITLES.priceDetails}
+      >
+        {quote ? (
+          <VStack pb="base">
+            <PriceBreakdown
+              figures={breakdownOf(quote)}
+              itemsLabel="Selling price"
+              payableLabel={quote.inCoins ? 'Total' : 'To pay'}
+              showSaving
+            />
+          </VStack>
+        ) : null}
+      </BottomSheet>
     </Screen>
   );
 };

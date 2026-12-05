@@ -310,7 +310,12 @@ export const seedCoinTransactions: CoinTransaction[] = [
  */
 const shopItemRows: Omit<
   ShopItem,
-  DetailKey | 'coinsMin' | 'coinPrice' | 'coinGoal' | 'paymentMode'
+  | DetailKey
+  | 'coinsMin'
+  | 'coinPrice'
+  | 'coinGoal'
+  | 'paymentMode'
+  | 'departments'
 >[] = [
   {
     id: 'tee',
@@ -854,7 +859,12 @@ type DetailKey =
   | 'colors'
   | 'highlights'
   | 'features'
-  | 'specs';
+  | 'specs'
+  | 'mrpCoins'
+  | 'returnDays'
+  | 'seller'
+  | 'warranty'
+  | 'manufacturerInfo';
 
 const BLACK = { name: 'Black', hex: '#111111' };
 const NAVY = { name: 'Navy', hex: '#1E2B5C' };
@@ -1199,8 +1209,165 @@ const ITEM_PAYMENT_MODE: Record<string, PaymentMode> = {
   'foam-roller': 'money',
 };
 
+/**
+ * The shop's tree as the backend seeds it (D-127): the department each
+ * shelf hangs under — the four the shop opened with under Sports, the
+ * standard tree's shelves under Men, Women and Kids.
+ */
+export const shopShelves: readonly {
+  category: string;
+  label: string;
+  icon: string;
+  department: string;
+}[] = [
+  {
+    category: 'clothing',
+    label: 'Sportswear',
+    icon: 'shirt',
+    department: 'sports',
+  },
+  {
+    category: 'gym',
+    label: 'Gym & Fitness',
+    icon: 'dumbbell',
+    department: 'sports',
+  },
+  {
+    category: 'sports',
+    label: 'Sports Gear',
+    icon: 'trophy',
+    department: 'sports',
+  },
+  {
+    category: 'accessories',
+    label: 'Accessories',
+    icon: 'watch',
+    department: 'sports',
+  },
+  {
+    category: 'men-clothing',
+    label: 'Clothing',
+    icon: 'shirt',
+    department: 'men',
+  },
+  {
+    category: 'men-accessories',
+    label: 'Accessories',
+    icon: 'backpack',
+    department: 'men',
+  },
+  {
+    category: 'women-clothing',
+    label: 'Clothing',
+    icon: 'shirt',
+    department: 'women',
+  },
+  {
+    category: 'women-accessories',
+    label: 'Accessories',
+    icon: 'backpack',
+    department: 'women',
+  },
+  {
+    category: 'kids-sports',
+    label: 'Sports & Play',
+    icon: 'ball',
+    department: 'kids',
+  },
+];
+
+export const shopDepartmentRows: readonly {
+  department: string;
+  label: string;
+  icon: string;
+}[] = [
+  { department: 'men', label: 'Men', icon: 'man' },
+  { department: 'women', label: 'Women', icon: 'woman' },
+  { department: 'kids', label: 'Kids', icon: 'kid' },
+  { department: 'sports', label: 'Sports', icon: 'trophy' },
+];
+
+/** Where each seeded item is also listed, as the backend seeds it. */
+export const shopAlsoIn: Record<
+  string,
+  readonly { category: string; subcategory: string }[]
+> = {
+  tee: [
+    { category: 'men-clothing', subcategory: 'T-shirts' },
+    { category: 'women-clothing', subcategory: 'T-shirts & Tops' },
+  ],
+  'tank-top': [{ category: 'men-clothing', subcategory: 'T-shirts' }],
+  hoodie: [
+    { category: 'men-clothing', subcategory: 'Hoodies & Jackets' },
+    { category: 'women-clothing', subcategory: 'Hoodies & Jackets' },
+  ],
+  shorts: [
+    { category: 'men-clothing', subcategory: 'Shorts & Joggers' },
+    { category: 'women-clothing', subcategory: 'Shorts & Joggers' },
+  ],
+  joggers: [
+    { category: 'men-clothing', subcategory: 'Track Pants' },
+    { category: 'women-clothing', subcategory: 'Track Pants' },
+  ],
+  'sports-bra': [{ category: 'women-clothing', subcategory: 'Sports Bras' }],
+  cap: [
+    { category: 'men-clothing', subcategory: 'Caps' },
+    { category: 'women-clothing', subcategory: 'Caps' },
+  ],
+  socks: [
+    { category: 'men-clothing', subcategory: 'Socks' },
+    { category: 'women-clothing', subcategory: 'Socks' },
+  ],
+  'gym-gloves': [
+    { category: 'men-accessories', subcategory: 'Gloves' },
+    { category: 'women-accessories', subcategory: 'Gloves' },
+  ],
+  'steel-bottle': [
+    { category: 'men-accessories', subcategory: 'Bottles' },
+    { category: 'women-accessories', subcategory: 'Bottles' },
+  ],
+  shaker: [
+    { category: 'men-accessories', subcategory: 'Bottles' },
+    { category: 'women-accessories', subcategory: 'Bottles' },
+  ],
+  'gym-bag': [
+    { category: 'men-accessories', subcategory: 'Bags' },
+    { category: 'women-accessories', subcategory: 'Bags' },
+  ],
+  sweatbands: [
+    { category: 'men-accessories', subcategory: 'Headbands & Wristbands' },
+    { category: 'women-accessories', subcategory: 'Headbands & Wristbands' },
+  ],
+  football: [{ category: 'kids-sports', subcategory: 'Balls' }],
+  'badminton-set': [{ category: 'kids-sports', subcategory: 'Rackets' }],
+  'tennis-balls': [{ category: 'kids-sports', subcategory: 'Balls' }],
+  'swim-goggles': [{ category: 'kids-sports', subcategory: 'Swimming' }],
+};
+
+/** Every place an item is listed, its own shelf first. */
+export function shopPlacesOf(item: {
+  id: string;
+  category: string;
+  subcategory: string | null;
+}): { category: string; subcategory: string | null }[] {
+  return [
+    { category: item.category, subcategory: item.subcategory },
+    ...(shopAlsoIn[item.id] ?? []),
+  ];
+}
+
 export const shopItems: ShopItem[] = shopItemRows.map(row => {
   const paymentMode = ITEM_PAYMENT_MODE[row.id] ?? 'mixed';
+  const departments = [
+    ...new Set(
+      shopPlacesOf(row).flatMap(place => {
+        const shelf = shopShelves.find(
+          entry => entry.category === place.category,
+        );
+        return shelf ? [shelf.department] : [];
+      }),
+    ),
+  ];
   // The server's figures at its defaults, ₹0.25 a coin: all of a
   // coins-only item, none of a money-only one, the share of the rest.
   const coinPrice = Math.ceil(row.price / 25);
@@ -1220,8 +1387,19 @@ export const shopItems: ShopItem[] = shopItemRows.map(row => {
     highlights: [],
     features: [],
     specs: [],
+    // The server's promises at its defaults (D-130): the shop's seven
+    // days, the company as the seller, no warranty or maker's details.
+    mrpCoins:
+      row.mrp !== null && row.mrp > row.price
+        ? Math.round((coinPrice * row.mrp) / row.price)
+        : null,
+    returnDays: 7,
+    seller: 'VOKVE Fitness',
+    warranty: null,
+    manufacturerInfo: null,
     ...shopItemDetails[row.id],
     ...row,
+    departments,
     paymentMode,
     coinPrice,
     coinGoal,

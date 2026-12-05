@@ -7,6 +7,7 @@ import { Pressable } from '../../components/form/Pressable';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { RatingStars } from '../../components/shop/RatingStars';
 import { ReviewCard } from '../../components/shop/ReviewCard';
+import { ReviewPhotoStrip } from '../../components/shop/ReviewPhotoStrip';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -70,10 +71,10 @@ export const ReviewsScreen = () => {
   const renderItem = useCallback<ListRenderItem<Review>>(
     ({ item: review }) => (
       <View style={styles.row}>
-        <ReviewCard review={review} onEdit={onEdit} />
+        <ReviewCard review={review} itemTitle={item?.title} onEdit={onEdit} />
       </View>
     ),
-    [onEdit, styles.row],
+    [item?.title, onEdit, styles.row],
   );
   const keyExtractor = useCallback((review: Review) => review.id, []);
 
@@ -114,6 +115,18 @@ export const ReviewsScreen = () => {
             </HStack>
           </Card>
         ) : null}
+        {reviews.photos.length > 0 ? (
+          // Photos from every review (D-130), newest first.
+          <VStack gap="sm">
+            <AppText variant="bodyStrong">
+              {`Customer photos (${reviews.photoCount})`}
+            </AppText>
+            <ReviewPhotoStrip
+              photos={reviews.photos}
+              title={item?.title ?? 'Customer photos'}
+            />
+          </VStack>
+        ) : null}
         <HStack gap="sm">
           {SORTS.map(entry => (
             <Pressable
@@ -142,6 +155,8 @@ export const ReviewsScreen = () => {
       onPressBack,
       onWrite,
       reviews.mine,
+      reviews.photoCount,
+      reviews.photos,
       reviews.summary,
       sort,
       styles.header,

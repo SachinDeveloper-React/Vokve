@@ -146,3 +146,59 @@ export async function takePhoto(): Promise<PickResult> {
     return { status: 'failed', message: 'The camera could not be opened.' };
   }
 }
+
+/**
+ * A review photo's longest edge and quality (D-130): sharp enough to see a
+ * stitch or a scuff on a phone, and around 150–300 KB — inside ⚙
+ * `productPage.reviewPhotoMaxKb` for any sensible setting.
+ */
+export const REVIEW_PHOTO_MAX_EDGE = 1280;
+const REVIEW_PHOTO_QUALITY = 0.8;
+
+export type MultiPickResult =
+  | { status: 'picked'; images: PickedImage[]; skipped: number }
+  | { status: 'cancelled' }
+  | { status: 'denied' }
+  | { status: 'failed'; message: string };
+
+/**
+ * Up to `limit` photos from the gallery for a review (D-130). Any the
+ * picker could not read, or of a type the API does not store, are left out
+ * and counted in `skipped` rather than failing the rest.
+ */
+export async function pickReviewPhotos(
+  limit: number,
+): Promise<MultiPickResult> {
+  if (limit <= 0) return { status: 'cancelled' };
+  try {
+    const response = await launchImageLibrary({
+      mediaType: 'photo',
+      includeBase64: true,
+      maxWidth: REVIEW_PHOTO_MAX_EDGE,
+      maxHeight: REVIEW_PHOTO_MAX_EDGE,
+      quality: REVIEW_PHOTO_QUALITY,
+      selectionLimit: limit,
+    });
+    if (response.didCancel) return { status: 'cancelled' };
+    if (response.errorCode === 'permission') return { status: 'denied' };
+    if (response.errorCode) {
+      return {
+        status: 'failed',
+        message: response.errorMessage ?? 'Those photos could not be opened.',
+      };
+    }
+    const assets = (response.assets ?? []).slice(0, limit);
+    const images: PickedImage[] = [];
+    for (const asset of assets) {
+      const result = toResult(asset);
+      if (result.status === 'picked') images.push(result.image);
+    }
+    if (images.length === 0) {
+      return { status: 'failed', message: 'Those photos could not be read.' };
+    }
+    return { status: 'picked', images, skipped: assets.length - images.length };
+  } catch (error) {
+    logger.warn('imagePicker', 'Review photo pick failed', error);
+    return { status: 'failed', message: 'Those photos could not be opened.' };
+  }
+}

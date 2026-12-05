@@ -14,7 +14,8 @@ import { Card } from '../ui/Card';
 import { Pressable } from '../form/Pressable';
 
 const TILE = moderateScale(132);
-const ART = moderateScale(96);
+/** Square, like the photos it shows (RULES R18) and the shop's own cards (D-127). */
+const ART = TILE;
 
 interface TileProps {
   suggestion: ShopSuggestion;
@@ -23,7 +24,10 @@ interface TileProps {
 
 const SuggestionTile = memo(({ suggestion, onPress }: TileProps) => {
   const { colors } = useTheme();
-  const press = useCallback(() => onPress(suggestion.itemId), [onPress, suggestion.itemId]);
+  const press = useCallback(
+    () => onPress(suggestion.itemId),
+    [onPress, suggestion.itemId],
+  );
 
   return (
     <Pressable
@@ -62,7 +66,9 @@ const SuggestionTile = memo(({ suggestion, onPress }: TileProps) => {
               // Grey when the coins do not cover it, so the price stops
               // reading as a button. The item is still here, because
               // hiding it would decide for them that they never will.
-              color: suggestion.affordable ? colors.success : colors.textTertiary,
+              color: suggestion.affordable
+                ? colors.success
+                : colors.textTertiary,
             }}
           >
             {`${formatCoins(suggestion.coinPrice)} coins`}

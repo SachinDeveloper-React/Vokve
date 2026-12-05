@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { Trash2 } from 'lucide-react-native';
+import { ImagePlus, Trash2, X } from 'lucide-react-native';
 import { ActionSheet } from '../../components/disclosure/ActionSheet';
 import { useToast } from '../../components/feedback/Toast';
 import { Input } from '../../components/form/Input';
+import { Pressable } from '../../components/form/Pressable';
 import { TextArea } from '../../components/form/TextArea';
 import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { AppImage } from '../../components/media/AppImage';
 import { Emoji } from '../../components/media/Emoji';
+import { Icon } from '../../components/media/Icon';
 import { RatingPicker } from '../../components/shop/RatingStars';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
@@ -18,17 +20,75 @@ import { Card } from '../../components/ui/Card';
 import { Screen } from '../../components/ui/Screen';
 import { shopApi } from '../../services/api/endpoints';
 import { toApiError } from '../../services/api/errors';
+import { pickReviewPhotos } from '../../services/imagePicker';
 import { useCoinBalance } from '../../stores/coinsStore';
 import { useShopItem, useShopStore } from '../../stores/shopStore';
-import { useThemedStyles, type ThemeShape } from '../../theme';
+import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import { moderateScale } from '../../theme/responsive';
-import type { Review } from '../../types/models';
+import type { Review, ReviewPage, ReviewPhoto } from '../../types/models';
+import { withAlpha } from '../../utils/color';
 import type { RootStackScreenProps } from '../../types/navigation';
 
-const makeStyles = ({ spacing }: ThemeShape) =>
+const PHOTO = moderateScale(76);
+
+const makeStyles = ({ spacing, colors, radius }: ThemeShape) =>
   StyleSheet.create({
     content: { paddingBottom: spacing.xxxl, gap: spacing.md },
+    photo: { width: PHOTO, gap: spacing.xxs },
+    well: {
+      width: PHOTO,
+      height: PHOTO,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+      backgroundColor: colors.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    add: {
+      width: PHOTO,
+      height: PHOTO,
+      borderRadius: radius.md,
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xxs,
+    },
+    remove: {
+      position: 'absolute',
+      top: spacing.xxs,
+      right: spacing.xxs,
+      width: moderateScale(22),
+      height: moderateScale(22),
+      borderRadius: moderateScale(11),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    busy: {
+      ...StyleSheet.absoluteFill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
   });
+
+/**
+ * A photo on the form: one already on the review, with the team's verdict,
+ * or one just picked — uploading, then uploaded and waiting to be saved
+ * with the review.
+ */
+interface DraftPhoto {
+  key: string;
+  /** The server's id once uploaded; null while the upload is out. */
+  id: string | null;
+  uri: string | null;
+  status: ReviewPhoto['status'] | 'new' | 'uploading';
+}
+
+const STATUS_LABEL: Partial<Record<DraftPhoto['status'], string>> = {
+  pending: 'Being checked',
+  rejected: 'Not approved',
+};
 
 /** The server's floor and ceiling for the words, mirrored so the form can say so before sending. */
 const MIN_BODY = 10;
@@ -57,6 +117,11 @@ export const WriteReviewScreen = () => {
   const [isSubmitting, setSubmitting] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { colors } = useTheme();
+  // Photos (D-130): what the panel allows, and the ones on the form.
+  const [rules, setRules] = useState<ReviewPage['photoRules'] | null>(null);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const uploading = photos.some(photo => photo.status === 'uploading');
 
   // A review already on file fills the form: this is an edit.
   useEffect(() => {
@@ -64,7 +129,17 @@ export const WriteReviewScreen = () => {
     shopApi
       .reviews(itemId, { limit: 1 })
       .then(page => {
-        if (cancelled || !page.mine) return;
+        if (cancelled) return;
+        setRules(page.photoRules ?? null);
+        if (!page.mine) return;
+        setPhotos(
+          (page.mine.photos ?? []).map(photo => ({
+            key: photo.id,
+            id: photo.id,
+            uri: photo.url,
+            status: photo.status,
+          })),
+        );
         setExisting(page.mine);
         setRating(page.mine.rating);
         setTitle(page.mine.title ?? '');
@@ -89,11 +164,81 @@ export const WriteReviewScreen = () => {
     trimmed.length > 0 && trimmed.length < MIN_BODY
       ? `Say a little more — at least ${MIN_BODY} characters.`
       : null;
-  const canSubmit = rating > 0 && trimmed.length >= MIN_BODY && !isSubmitting;
+  const canSubmit =
+    rating > 0 && trimmed.length >= MIN_BODY && !isSubmitting && !uploading;
+  // A photo the team turned down never shows again, so it does not count.
+  const kept = photos.filter(photo => photo.status !== 'rejected');
+  const room = Math.max(0, (rules?.max ?? 0) - kept.length);
+
+  const onAddPhotos = useCallback(async () => {
+    if (room === 0) return;
+    const picked = await pickReviewPhotos(room);
+    if (picked.status === 'cancelled') return;
+    if (picked.status !== 'picked') {
+      toast.show({
+        title: "Couldn't add photos",
+        message:
+          picked.status === 'denied'
+            ? 'Allow VOKVE to use your photos in Settings.'
+            : picked.message,
+        tone: 'warning',
+      });
+      return;
+    }
+    const drafts = picked.images.map((image, index) => ({
+      key: `new-${Date.now()}-${index}`,
+      id: null,
+      uri: image.uri,
+      status: 'uploading' as const,
+    }));
+    setPhotos(current => [...current, ...drafts]);
+    // One at a time: a phone on a slow network sends the first while the
+    // member is still choosing words, and a failure names the one it was.
+    for (const [index, image] of picked.images.entries()) {
+      const key = drafts[index].key;
+      try {
+        const sent = await shopApi.uploadReviewPhoto(itemId, {
+          contentType: image.contentType,
+          data: image.data,
+        });
+        setPhotos(current =>
+          current.map(photo =>
+            photo.key === key
+              ? {
+                  ...photo,
+                  id: sent.id,
+                  uri: photo.uri ?? sent.url,
+                  status: 'new',
+                }
+              : photo,
+          ),
+        );
+      } catch (caught) {
+        setPhotos(current => current.filter(photo => photo.key !== key));
+        toast.show({
+          title: "Couldn't upload a photo",
+          message: toApiError(caught).message,
+          tone: 'warning',
+        });
+      }
+    }
+  }, [itemId, room, toast]);
+
+  const onRemovePhoto = useCallback(
+    (key: string) =>
+      setPhotos(current => current.filter(photo => photo.key !== key)),
+    [],
+  );
 
   const onSubmit = useCallback(async () => {
     if (!canSubmit) {
-      setError(rating === 0 ? 'Tap a star to rate it.' : bodyError);
+      setError(
+        rating === 0
+          ? 'Tap a star to rate it.'
+          : uploading
+          ? 'Wait for your photos to finish uploading.'
+          : bodyError,
+      );
       return;
     }
     setSubmitting(true);
@@ -103,6 +248,15 @@ export const WriteReviewScreen = () => {
         rating,
         title: title.trim() || null,
         body: trimmed,
+        // Sent only where photos are on — an older review keeps its own
+        // when the panel has turned them off since.
+        ...(rules && rules.max > 0
+          ? {
+              photos: kept
+                .map(photo => photo.id)
+                .filter((id): id is string => id !== null),
+            }
+          : {}),
       });
       hydrateCatalogue();
       toast.show({
@@ -123,11 +277,14 @@ export const WriteReviewScreen = () => {
     hydrateCatalogue,
     item?.title,
     itemId,
+    kept,
     onPressBack,
     rating,
+    rules,
     title,
     toast,
     trimmed,
+    uploading,
   ]);
 
   const onDelete = useCallback(async () => {
@@ -226,6 +383,98 @@ export const WriteReviewScreen = () => {
             />
           </VStack>
         </Card>
+
+        {rules && rules.max > 0 ? (
+          <Card radius="xl" padding="base">
+            <VStack gap="md">
+              <VStack gap="xxs">
+                <AppText variant="label" color="textSecondary">
+                  Add photos (optional)
+                </AppText>
+                <AppText variant="micro" color="textTertiary">
+                  {rules.needsApproval
+                    ? `Up to ${rules.max}. They show once the VOKVE team has checked them.`
+                    : `Up to ${rules.max} — how it looks and fits, in real life.`}
+                </AppText>
+              </VStack>
+              <HStack gap="sm" wrap>
+                {photos.map(photo => (
+                  <VStack key={photo.key} style={styles.photo}>
+                    <View style={styles.well}>
+                      {photo.uri && photo.status !== 'rejected' ? (
+                        <AppImage
+                          uri={photo.uri}
+                          width={PHOTO}
+                          height={PHOTO}
+                          radius="none"
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <Icon as={X} size="md" color="textTertiary" />
+                      )}
+                      {photo.status === 'uploading' ? (
+                        <View
+                          style={[
+                            styles.busy,
+                            { backgroundColor: withAlpha(colors.card, 0.55) },
+                          ]}
+                        >
+                          <ActivityIndicator color={colors.primary} />
+                        </View>
+                      ) : (
+                        <Pressable
+                          onPress={() => onRemovePhoto(photo.key)}
+                          feedback="opacity"
+                          visualSize={22}
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove this photo"
+                          style={[
+                            styles.remove,
+                            {
+                              backgroundColor: withAlpha(
+                                colors.foreground,
+                                0.6,
+                              ),
+                            },
+                          ]}
+                        >
+                          <Icon as={X} size={12} tint={colors.background} />
+                        </Pressable>
+                      )}
+                    </View>
+                    {STATUS_LABEL[photo.status] ? (
+                      <AppText
+                        variant="miniMicro"
+                        color={
+                          photo.status === 'rejected'
+                            ? 'destructive'
+                            : 'textTertiary'
+                        }
+                        numberOfLines={1}
+                      >
+                        {STATUS_LABEL[photo.status]}
+                      </AppText>
+                    ) : null}
+                  </VStack>
+                ))}
+                {room > 0 ? (
+                  <Pressable
+                    onPress={onAddPhotos}
+                    feedback="opacity"
+                    accessibilityRole="button"
+                    accessibilityLabel="Add photos to your review"
+                    style={styles.add}
+                  >
+                    <Icon as={ImagePlus} size="md" color="primary" />
+                    <AppText variant="miniMicro" color="primary">
+                      Add
+                    </AppText>
+                  </Pressable>
+                ) : null}
+              </HStack>
+            </VStack>
+          </Card>
+        ) : null}
 
         {error ? (
           <AppText variant="caption" color="destructive" center>

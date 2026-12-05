@@ -16,6 +16,14 @@ export { CATALOGUE_PAGE_SIZE, useCatalogue } from './useCatalogue';
 export type { Catalogue } from './useCatalogue';
 export { REVIEWS_PAGE_SIZE, useReviews } from './useReviews';
 export type { Reviews } from './useReviews';
+export {
+  DEFAULT_PRODUCT_SECTIONS,
+  QUESTIONS_PAGE_SIZE,
+  useProductQuestions,
+  useProductRelated,
+} from './useProductPage';
+export type { ProductQuestions, ProductRelatedRead } from './useProductPage';
 export { useReminderNotifications } from './useReminderNotifications';
 export { usePushNotifications } from './usePushNotifications';
 export { useDeviceHealthReporting } from './useDeviceHealthReporting';
+export { useShopAds } from './useShopAds';

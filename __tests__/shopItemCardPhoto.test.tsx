@@ -20,8 +20,12 @@ import { textOf } from './helpers/text';
 
 // The card's two buttons reach for navigation, the basket and the wishlist;
 // none of that is what is checked here.
-jest.mock('../src/components/shop/useAddToCart', () => ({ useAddToCart: () => jest.fn() }));
-jest.mock('../src/components/shop/WishlistButton', () => ({ WishlistButton: () => null }));
+jest.mock('../src/components/shop/useAddToCart', () => ({
+  useAddToCart: () => jest.fn(),
+}));
+jest.mock('../src/components/shop/WishlistButton', () => ({
+  WishlistButton: () => null,
+}));
 
 const COVER = 'https://cdn.vokve.test/shop/2026-11-29/cover.jpg';
 const base = shopItems[0];
@@ -39,7 +43,10 @@ const render = async (item: ShopItem, fill = false) => {
 };
 
 test('a card for an item with photos draws the cover, in the row and in a grid column', async () => {
-  const item = { ...base, images: [COVER, 'https://cdn.vokve.test/shop/2.jpg'] };
+  const item = {
+    ...base,
+    images: [COVER, 'https://cdn.vokve.test/shop/2.jpg'],
+  };
   for (const fill of [false, true]) {
     const tree = await render(item, fill);
     const images = tree.root.findAllByType(Image);
@@ -52,4 +59,28 @@ test('a card for an item without photos keeps its emoji', async () => {
   const tree = await render({ ...base, images: [] });
   expect(tree.root.findAllByType(Image)).toHaveLength(0);
   expect(textOf(tree, Text)).toContain(base.emoji);
+});
+
+test('the whole card opens the item — name, stars and price too, not only the photo (D-130)', async () => {
+  const onPress = jest.fn();
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(() => {
+    tree = ReactTestRenderer.create(
+      <ThemeProvider>
+        <ShopItemCard item={base} onPress={onPress} />
+      </ThemeProvider>,
+    );
+  });
+  const opener = tree.root
+    .findAll(
+      n =>
+        n.props?.accessibilityLabel === `${base.title}, view details` &&
+        typeof n.props.onPress === 'function',
+    )
+    .at(0);
+  if (!opener) throw new Error('No opener');
+  // The name is inside what opens the item.
+  expect(textOf({ root: opener } as never, Text)).toContain(base.title);
+  await ReactTestRenderer.act(() => opener.props.onPress());
+  expect(onPress).toHaveBeenCalledWith(base);
 });
