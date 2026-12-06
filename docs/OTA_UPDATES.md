@@ -77,6 +77,9 @@ npx hot-updater deploy -p ios -m "Fix the step card"
 - `-f` forces it: the app reloads as soon as it is downloaded. Only for a fix
   that cannot wait — a member loses whatever screen they were on.
 - `npx hot-updater console` opens the dashboard: every bundle, rollout, rollback.
+- The panel's **OTA updates** page (D-131) shows how each update went —
+  downloaded, applied, crashed and rolled back, failures and why — and which
+  members are still behind. It only reads; sending and stopping stay here.
 - Something wrong: `npx hot-updater bundle disable <id> -y` — phones go back to
   the previous bundle on their next check.
 
