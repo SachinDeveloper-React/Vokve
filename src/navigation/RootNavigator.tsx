@@ -111,6 +111,8 @@ import type { RootStackParamList } from '../types/navigation';
 import { AuthNavigator } from './AuthNavigator';
 import { OnboardingNavigator } from './OnboardingNavigator';
 import { PermissionsNavigator } from './PermissionsNavigator';
+import { BackgroundPermissionPromptScreen } from '../screens/onboarding/BackgroundPermissionScreen';
+import { useBackgroundAsk } from '../hooks/useBackgroundAsk';
 import { InAppShellContext } from './shellTabs';
 import { TabNavigator } from './TabNavigator';
 
@@ -273,6 +275,13 @@ export const RootNavigator = () => {
     !shouldBypassAuth();
 
   const inApp = isSignedIn && !needsOnboarding && !needsPermissions;
+
+  // Background counting (D-132): asked again over the app on every launch
+  // until a phone that stops background apps lets Vokve keep running.
+  useBackgroundAsk(
+    navigationRef,
+    status === 'authenticated' && inApp && isNavReady,
+  );
 
   // The app-open pop-up (RULES M14): only for a real session inside the
   // app, never over the update prompt or the contact check that opens first.
@@ -612,6 +621,11 @@ export const RootNavigator = () => {
                   <Stack.Screen
                     name="VerifyContact"
                     component={VerifyOtpScreen}
+                    options={{ animation: 'slide_from_bottom' }}
+                  />
+                  <Stack.Screen
+                    name="BackgroundPermission"
+                    component={BackgroundPermissionPromptScreen}
                     options={{ animation: 'slide_from_bottom' }}
                   />
                   <Stack.Screen

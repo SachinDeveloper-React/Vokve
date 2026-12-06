@@ -315,6 +315,55 @@ export function backgroundRiskOf(
 export const useBackgroundRisk = () => useStepsStore(backgroundRiskOf);
 
 /**
+ * What the background-counting ask still has to offer (D-132): `battery` —
+ * the system's one-tap "Let app always run in the background?" dialog;
+ * `autostart` — the maker's own background/autostart page, which no dialog
+ * can switch and no API can read, so it is offered until opened once.
+ */
+export type BackgroundAsk = 'battery' | 'autostart';
+
+/**
+ * What this phone still needs before counting survives a swipe from
+ * Recents, from what the store last read — or null. Only phones that need
+ * it: a maker known to kill background apps, or any phone that has already
+ * killed the service. Stock Android keeps a foreground service alive.
+ */
+export function backgroundAskOf(
+  state: Parameters<typeof backgroundRiskOf>[0],
+): BackgroundAsk | null {
+  const status = state.background;
+  if (!status) return null;
+  if (!status.aggressiveOem && backgroundRiskOf(state) !== 'stopped') {
+    return null;
+  }
+  if (status.batteryOptimizationEnabled) return 'battery';
+  if (
+    status.aggressiveOem &&
+    status.autoStartSettingsAvailable &&
+    !state.autostartOpened
+  ) {
+    return 'autostart';
+  }
+  return null;
+}
+
+/** Whether the background ask has anything left to offer on this phone. */
+export const useBackgroundAskNeeded = () =>
+  useStepsStore(state => backgroundAskOf(state) !== null);
+
+/**
+ * Of this phone's count today, the steps the counter handed over in one go
+ * when the service came back after the phone killed it. The server never
+ * verifies them, so they earn nothing — and the dashboard says so (D-133).
+ */
+export const useRecoveredToday = () =>
+  useStepsStore(state =>
+    state.today && state.today.date === todayIso()
+      ? Math.max(0, state.today.recoveredSteps ?? 0)
+      : 0,
+  );
+
+/**
  * `setup` — counting is off and the user has never turned it on, or turned
  * it off. `attention` — it is meant to be on and is not doing its job: a
  * permission revoked, or a phone that keeps killing it — or a phone whose
@@ -491,17 +540,32 @@ export function liveTailOf(
   // a tail on top of itself, and the dashboard read about double until the
   // next sync wrote a mark. The other phones' share comes off first: it is
   // in the server's day and is not this phone's to re-count.
+  //
+  // The server says what of its day is this phone's (D-134); the day less
+  // the other phones' share is the stand-in where it does not.
   const day =
     state.serverWeek?.find(entry => entry.date === today) ??
     state.serverDays?.[today];
-  const held = day ? Math.max(0, Math.round(day.steps) - others) : 0;
+  const held = !day
+    ? 0
+    : typeof day.ownSteps === 'number'
+    ? day.ownSteps
+    : Math.max(0, Math.round(day.steps) - others);
   const counted = phone - Math.max(sentStepsOf(mark), held);
   // What the phone has flagged since the server last took a figure from it.
   const flagged =
     (state.activityConfig?.tracker.fraudDetection.mode ?? 'flag') === 'flag'
       ? Math.max(0, state.today.suspectSteps - (mark?.suspectSteps ?? 0))
       : 0;
-  return Math.max(0, Math.round(counted - flagged));
+  // And what came back in one go after the phone killed the service: the
+  // server never verifies it (`phoneClean`), so adding it made the number
+  // climb and then fall back at the next sync — and sit above what the
+  // notification shows, which leaves it out too (D-133).
+  const recovered = Math.max(
+    0,
+    (state.today.recoveredSteps ?? 0) - (mark?.recoveredSteps ?? 0),
+  );
+  return Math.max(0, Math.round(counted - flagged - recovered));
 }
 
 export interface TodaySteps extends VerifiedActivity {

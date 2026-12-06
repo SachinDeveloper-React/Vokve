@@ -34,6 +34,18 @@
       service is a foreground service, which Health Connect treats as
       foreground.
     -->
+    <!--
+      The one-tap "Let app always run in the background?" dialog. Without it
+      the tracker can only open the system's battery list, where the user
+      has to find Vokve and pick "Don't optimise" - most never do, and on
+      Tecno, Xiaomi, Oppo and the like a swipe from Recents then stops
+      counting. Play allows it when Doze breaks the app's core function, and
+      counting steps for coins is Vokve's: it is asked for only after step
+      counting is on, from the step tracking screen, under a card that says
+      why (BackgroundCountingCard).
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_DISTANCE" />
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />

@@ -16,9 +16,13 @@ export interface PermissionPoint {
 }
 
 interface Props {
-  /** Which of the screens this is, from 1. */
-  step: number;
-  total: number;
+  /**
+   * Which of the screens this is, from 1, and of how many. Left out when
+   * the screen stands alone — asked again over the app — and no progress
+   * is drawn.
+   */
+  step?: number;
+  total?: number;
   icon: LucideIcon;
   /** The screen's colour: the hero disc, the points' glyphs, the progress. */
   tint: string;
@@ -69,30 +73,34 @@ export const PermissionStepLayout = memo(
     const { colors } = useTheme();
 
     return (
-      <Screen edges={['top', 'bottom']}>
+      // No tab bar, even when it is asked again over the app (D-132): it is
+      // a question to answer or put off, and the bar would sit on its buttons.
+      <Screen edges={['top', 'bottom']} tabBar={false}>
         <ScrollView
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
         >
           <VStack gap="xl" pt="sm" pb="lg">
-            <VStack gap="sm">
-              <HStack gap="xs">
-                {Array.from({ length: total }, (_, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.segment,
-                      {
-                        backgroundColor: index < step ? tint : colors.border,
-                      },
-                    ]}
-                  />
-                ))}
-              </HStack>
-              <AppText variant="label" color="textSecondary">
-                {`Step ${step} of ${total}`}
-              </AppText>
-            </VStack>
+            {step !== undefined && total !== undefined ? (
+              <VStack gap="sm">
+                <HStack gap="xs">
+                  {Array.from({ length: total }, (_, index) => (
+                    <View
+                      key={index}
+                      style={[
+                        styles.segment,
+                        {
+                          backgroundColor: index < step ? tint : colors.border,
+                        },
+                      ]}
+                    />
+                  ))}
+                </HStack>
+                <AppText variant="label" color="textSecondary">
+                  {`Step ${step} of ${total}`}
+                </AppText>
+              </VStack>
+            ) : null}
 
             <VStack align="center" gap="base" pt="base">
               <IconBadge icon={icon} tint={tint} size={88} />

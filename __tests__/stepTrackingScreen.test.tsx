@@ -274,6 +274,28 @@ describe('StepTrackingScreen', () => {
     expect(steps.improveBackgroundCounting).toHaveBeenCalledTimes(1);
   });
 
+  test('battery optimisation is lifted from the one-tap dialog', async () => {
+    useStepsStore.setState({
+      ...counting(900),
+      background: {
+        manufacturer: 'tecno',
+        brand: 'tecno',
+        aggressiveOem: true,
+        batteryOptimizationEnabled: true,
+        directPromptAvailable: true,
+        autoStartSettingsAvailable: true,
+        autoStartTarget: null,
+        backgroundStartNeedsExemption: false,
+      },
+    });
+    const tree = await render();
+
+    expect(allText(tree)).toContain('Turn it off for Vokve');
+
+    await press(tree, 'Allow');
+    expect(steps.improveBackgroundCounting).toHaveBeenCalled();
+  });
+
   test('the sync says what the server verified and why it last stopped', async () => {
     useStepsStore.setState({
       ...counting(5000),

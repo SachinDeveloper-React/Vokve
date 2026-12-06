@@ -663,7 +663,11 @@ function serverSection(date: string): string[] {
           day.verifiedSteps,
         )} verified · source ${day.source ?? 'none'} · verified ${yesNo(
           day.verified,
-        )}`
+        )} · this phone's share ${
+          typeof day.ownSteps === 'number'
+            ? n(day.ownSteps)
+            : 'not said (older server)'
+        }`
       : 'Server (what the dashboard shows) today: nothing yet',
     `Sync: ${state.syncStatus}${
       state.syncError ? ` — ${state.syncError}` : ''

@@ -179,6 +179,26 @@ describe('liveTailOf', () => {
     ).toBe(80);
   });
 
+  test('steps that came back in one go after a kill are not added: the server never verifies them (D-133)', () => {
+    expect(
+      liveTailOf({
+        today: mockSnapshot({ date: localDay, steps: 3300, recoveredSteps: 249 }),
+        synced: mark({ steps: 3000 }),
+        activityConfig: config('flag'),
+      }),
+    ).toBe(51);
+    // Only what was recovered since the sync: the rest is in the server's figure already.
+    expect(
+      liveTailOf({
+        today: mockSnapshot({ date: localDay, steps: 3300, recoveredSteps: 249 }),
+        synced: {
+          [localDay]: { steps: 3000, recoveredSteps: 200, suspectSteps: 0, at: Date.now() },
+        },
+        activityConfig: config('flag'),
+      }),
+    ).toBe(251);
+  });
+
   test('leaves them alone under exclude, where the tracker has already removed them', () => {
     expect(
       liveTailOf({
@@ -294,6 +314,32 @@ describe('liveTailOf against a mark the server has outrun', () => {
         serverDays: {},
       }),
     ).toBe(100);
+  });
+
+  test('takes the server’s word for this phone’s share: a walk on the day the install signed in is not mistaken for the day it joined (D-134)', () => {
+    // Another install walked 689 before this one signed in. This one has
+    // counted 326 since and sent none of it, and the tracker was told the
+    // other phones' share is 363 — the old guess, which took the 326 to be
+    // part of the 689. The server's figure puts the walk back.
+    expect(
+      liveTailOf({
+        today: mockSnapshot({ date: localDay, steps: 689, otherDevicesSteps: 363 }),
+        synced: {},
+        activityConfig: config,
+        serverWeek: [day({ date: localDay, steps: 689, verifiedSteps: 689, ownSteps: 0 })],
+        serverDays: {},
+      }),
+    ).toBe(326);
+    // Sent, and 231 of it taken: nothing of the walk is added twice.
+    expect(
+      liveTailOf({
+        today: mockSnapshot({ date: localDay, steps: 1_015, otherDevicesSteps: 689 }),
+        synced: { [localDay]: { steps: 326, recoveredSteps: 0, suspectSteps: 0, serverSteps: 231, at: Date.now() } },
+        activityConfig: config,
+        serverWeek: [day({ date: localDay, steps: 920, verifiedSteps: 920, ownSteps: 231 })],
+        serverDays: {},
+      }),
+    ).toBe(0);
   });
 
   test('falls back to the stored day when the week has not been read', () => {

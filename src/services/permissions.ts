@@ -12,16 +12,25 @@ import { activityApi, telemetryApi } from './api/endpoints';
 import { toApiError } from './api/errors';
 import { getDeviceId } from './device';
 import { notificationsAllowed } from './push';
-import { countingNeedsTurningOn, healthConnectNeedsConnecting } from './steps';
+import {
+  backgroundAsk,
+  countingNeedsTurningOn,
+  healthConnectNeedsConnecting,
+} from './steps';
 
 /** How long the set-up waits on the server before it asks for a goal anyway. */
 const GOAL_CHECK_TIMEOUT_MS = 4000;
 
 /**
  * The permission screens after sign-in, in the order they ask: physical
- * activity (and counting on), notifications, Health Connect.
+ * activity (and counting on), background counting (only on phones that
+ * stop background apps, D-132), notifications, Health Connect.
  */
-export type PermissionStep = 'activity' | 'notifications' | 'healthConnect';
+export type PermissionStep =
+  | 'activity'
+  | 'background'
+  | 'notifications'
+  | 'healthConnect';
 
 /**
  * The screens this phone still needs, in order. A permission already
@@ -31,16 +40,22 @@ export type PermissionStep = 'activity' | 'notifications' | 'healthConnect';
  * asks rather than skips, except Health Connect, which is optional.
  */
 export async function pendingPermissionSteps(): Promise<PermissionStep[]> {
-  const [activity, notifications, healthConnect] = await Promise.all([
-    countingNeedsTurningOn().catch(() => true),
-    notificationsAllowed().then(
-      allowed => !allowed,
-      () => true,
-    ),
-    healthConnectNeedsConnecting().catch(() => false),
-  ]);
+  const [activity, background, notifications, healthConnect] =
+    await Promise.all([
+      countingNeedsTurningOn().catch(() => true),
+      backgroundAsk().then(
+        ask => ask !== null,
+        () => false,
+      ),
+      notificationsAllowed().then(
+        allowed => !allowed,
+        () => true,
+      ),
+      healthConnectNeedsConnecting().catch(() => false),
+    ]);
   const steps: PermissionStep[] = [];
   if (activity) steps.push('activity');
+  if (background) steps.push('background');
   if (notifications) steps.push('notifications');
   if (healthConnect) steps.push('healthConnect');
   return steps;

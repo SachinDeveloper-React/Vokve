@@ -10,6 +10,7 @@
 
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import StepTracker from 'react-native-step-tracker-pro';
+import { mockSnapshot } from 'react-native-step-tracker-pro/jest';
 import { ApiError } from '../src/services/api/errors';
 import {
   allowHealthConnectWrites,
@@ -579,6 +580,48 @@ describe('a step session', () => {
     expect(tracker.setOtherDevicesSteps).toHaveBeenLastCalledWith(today, 629);
     expect(mockActivityApi.ingest).toHaveBeenCalledTimes(1);
     expect(useStepsStore.getState().serverDays[today]?.steps).toBe(701);
+  });
+
+  test('takes the server’s word for what of the day is this phone’s: a walk on the day the install signed in stays on top of the day it joined (D-134)', async () => {
+    // Another install walked 689 before this one signed in; this one has
+    // counted 326 since and sent none of it. Reckoned from the phone alone,
+    // the 326 read as part of the 689, the other phones' share came out at
+    // 363, and the notification fell from 1,015 to 689 on the next open.
+    const counted = mockSnapshot({ date: today, steps: 326 });
+    tracker.initialize.mockResolvedValueOnce(counted);
+    const original = tracker.getTodaySteps.getMockImplementation();
+    tracker.getTodaySteps.mockResolvedValue(counted);
+    afterThisTest(() => tracker.getTodaySteps.mockImplementation(original));
+    tracker.getStepsForDate.mockImplementation(async (date: string) =>
+      day(date, date === today ? 326 : 0),
+    );
+    mockActivityApi.weekly.mockImplementation(async () => {
+      const sent = mockActivityApi.ingest.mock.calls.length > 0;
+      return [
+        {
+          ...ingested(0).day,
+          date: today,
+          steps: sent ? 920 : 689,
+          verifiedSteps: sent ? 920 : 689,
+          ownSteps: sent ? 231 : 0,
+        },
+      ];
+    });
+    // The server takes 231 of the 326; the day is the two installs' added.
+    mockActivityApi.ingest.mockResolvedValue({
+      ...ingested(920),
+      day: { ...ingested(920).day, ownSteps: 231 },
+    });
+
+    await startStepSession(PROFILE);
+    await settle();
+
+    // Before the sync and after it, all of the 689 is the other install's.
+    expect(
+      tracker.setOtherDevicesSteps.mock.calls.map(([, steps]) => steps),
+    ).toEqual([689]);
+    expect(mockActivityApi.ingest).toHaveBeenCalledTimes(1);
+    expect(useStepsStore.getState().synced[today]?.serverSteps).toBe(231);
   });
 
   test('sends a day again when a watch’s steps reach Health Connect, though the phone’s own count has not moved', async () => {

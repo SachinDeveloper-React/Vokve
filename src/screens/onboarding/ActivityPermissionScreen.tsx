@@ -59,12 +59,12 @@ export const ActivityPermissionScreen = () => {
         tone: 'error',
       });
     }
-    next();
+    next({ countingOff: result !== 'started' });
   }, [next, toast]);
 
   const onSkip = useCallback(() => {
     recordPermissionAnswer('activity', 'skipped');
-    next();
+    next({ countingOff: true });
   }, [next]);
 
   return (

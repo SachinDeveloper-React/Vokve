@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { Platform, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { HomeHeader } from '../../components/home/HomeHeader';
 import { QuickActionsRow } from '../../components/home/QuickActionsRow';
@@ -9,6 +9,8 @@ import { WaterGuardSheet } from '../../components/hydration/WaterGuardSheet';
 import { StepGoalCard } from '../../components/fitness/StepGoalCard';
 import { WeeklyStepsChart } from '../../components/fitness/WeeklyStepsChart';
 import { StepTrackingPromptCard } from '../../components/steps/StepTrackingPromptCard';
+import { ClosedAppStepsNote } from '../../components/steps/ClosedAppStepsNote';
+import { VStack } from '../../components/layout/Stack';
 import { CampaignBanner } from '../../components/campaign/CampaignBanner';
 import { ReferralPromoCard } from '../../components/referral/ReferralPromoCard';
 import { WishlistGoalsCard } from '../../components/shop/WishlistGoalsCard';
@@ -49,6 +51,8 @@ import {
   useTodayHydration,
 } from '../../stores/hydrationStore';
 import {
+  useBackgroundAskNeeded,
+  useRecoveredToday,
   useServerWeek,
   useStepPrompt,
   useTodaySteps,
@@ -85,6 +89,12 @@ const makeStyles = ({ spacing }: ThemeShape) =>
     content: { paddingBottom: spacing.xxxl, gap: spacing.md },
   });
 
+/**
+ * Fewer steps than this handed over in one go are not worth a line: a
+ * restart after a reboot or a low-memory kill hands over a few.
+ */
+const CLOSED_STEPS_NOTE_MIN = 20;
+
 export const HomeScreen = () => {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
@@ -112,6 +122,10 @@ export const HomeScreen = () => {
   const today = useTodaySteps();
   const serverWeek = useServerWeek();
   const stepPrompt = useStepPrompt();
+  // The steps today's count leaves out because the phone had Vokve closed
+  // (D-133), and whether there is still something to allow so it stops.
+  const recoveredToday = useRecoveredToday();
+  const backgroundAskNeeded = useBackgroundAskNeeded();
   const [refreshing, setRefreshing] = useState(false);
   // Bumped by a pull: the blocks that read for themselves read again.
   const [refreshKey, setRefreshKey] = useState(0);
@@ -226,6 +240,11 @@ export const HomeScreen = () => {
     [navigation],
   );
 
+  const onFixBackground = useCallback(
+    () => navigation.navigate('BackgroundPermission'),
+    [navigation],
+  );
+
   const onOpenProduct = useCallback(
     (id: string) => navigation.navigate('ProductDetail', { id }),
     [navigation],
@@ -279,7 +298,23 @@ export const HomeScreen = () => {
     const title = titleOf(section);
     switch (section.id) {
       case 'stepGoal':
-        return (
+        return recoveredToday >= CLOSED_STEPS_NOTE_MIN ? (
+          <VStack gap="sm">
+            <StepGoalCard
+              steps={today.shown}
+              goal={stepGoal}
+              onEditGoal={onEditGoal}
+            />
+            <ClosedAppStepsNote
+              steps={recoveredToday}
+              onFix={
+                Platform.OS === 'android' && backgroundAskNeeded
+                  ? onFixBackground
+                  : undefined
+              }
+            />
+          </VStack>
+        ) : (
           <StepGoalCard
             steps={today.shown}
             goal={stepGoal}

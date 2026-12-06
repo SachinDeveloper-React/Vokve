@@ -10,7 +10,7 @@ import React from 'react';
 import { ToastProvider } from '../src/components/feedback';
 import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Text as RNText } from 'react-native';
+import { Platform, Text as RNText } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { mockSnapshot } from 'react-native-step-tracker-pro/jest';
 import { HomeScreen } from '../src/screens/main/HomeScreen';
@@ -423,6 +423,69 @@ describe('HomeScreen', () => {
     press(await render(), 'Step counting needs a look');
 
     expect(mockNavigate).toHaveBeenCalledWith('StepTracking');
+  });
+
+  describe('steps counted while Vokve was closed (D-133)', () => {
+    const tecno = {
+      manufacturer: 'tecno',
+      brand: 'tecno',
+      aggressiveOem: true,
+      directPromptAvailable: true,
+      autoStartSettingsAvailable: true,
+      autoStartTarget: null,
+      backgroundStartNeedsExemption: false,
+    };
+    let os: { restore: () => void } | null = null;
+
+    beforeEach(() => {
+      os = jest.replaceProperty(Platform, 'OS', 'android');
+    });
+
+    afterEach(() => {
+      os?.restore();
+    });
+
+    test('are named under the step card, with the way to stop it', async () => {
+      useStepsStore.setState({
+        supported: true,
+        trackingState: 'running',
+        today: mockSnapshot({ state: 'running', steps: 828, recoveredSteps: 249 }),
+        autostartOpened: false,
+        background: { ...tecno, batteryOptimizationEnabled: true },
+      });
+
+      const tree = await render();
+      expect(textOf(tree, RNText)).toContain(
+        "249 steps were counted while Vokve was closed — they don't earn coins.",
+      );
+
+      press(tree, '249 steps were counted while Vokve was closed');
+      expect(mockNavigate).toHaveBeenCalledWith('BackgroundPermission');
+    });
+
+    test('with nothing left to allow, the line only explains', async () => {
+      useStepsStore.setState({
+        supported: true,
+        trackingState: 'running',
+        today: mockSnapshot({ state: 'running', steps: 828, recoveredSteps: 249 }),
+        autostartOpened: true,
+        background: { ...tecno, batteryOptimizationEnabled: false },
+      });
+
+      const tree = await render();
+      expect(textOf(tree, RNText)).toContain('249 steps were counted while Vokve was closed');
+      expect(textOf(tree, RNText)).not.toContain('Let Vokve run in the background');
+    });
+
+    test('a handful after a reboot is not worth a line', async () => {
+      useStepsStore.setState({
+        supported: true,
+        trackingState: 'running',
+        today: mockSnapshot({ state: 'running', steps: 828, recoveredSteps: 12 }),
+      });
+
+      expect(textOf(await render(), RNText)).not.toContain('while Vokve was closed');
+    });
   });
 
   test('the step cards show the verified part of the server’s day, not the phone’s own count', async () => {

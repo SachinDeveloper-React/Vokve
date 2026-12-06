@@ -236,14 +236,17 @@ export const DayDetailSheet = memo(
                       {/*
                         Said plainly rather than left as a gap between two
                         numbers: a reader who counted 9,000 steps and is shown
-                        7,400 is owed the reason, and "still being checked" is
-                        the true one.
+                        7,400 is owed the reason. The server judges a day as
+                        it takes it, so a gap here is a refusal, not a wait —
+                        it used to say "still being checked" — and the
+                        commonest reason is a phone that had Vokve closed
+                        (D-133).
                       */}
                       {activity.unverified > 0 ? (
                         <AppText variant="micro" color="textTertiary">
                           {`${formatGrouped(
                             activity.unverified,
-                          )} more steps were counted on a phone and are still being checked.`}
+                          )} more steps were counted on a phone but not verified — steps counted while Vokve was closed, or flagged by the checks, don't earn coins.`}
                         </AppText>
                       ) : null}
                     </VStack>

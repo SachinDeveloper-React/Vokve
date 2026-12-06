@@ -74,7 +74,8 @@ export const BackgroundCountingCard = memo(
             </AppText>
           ) : null}
           <Button
-            label="Open settings"
+            // The battery step is the system's own dialog, not a screen.
+            label={risk === 'battery' ? 'Allow' : 'Open settings'}
             variant="brandOutline"
             size="sm"
             onPress={onOpenSettings}

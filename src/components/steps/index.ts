@@ -13,6 +13,7 @@ export type {
 export { BackgroundCountingCard } from './BackgroundCountingCard';
 export { StepSyncCard } from './StepSyncCard';
 export { StepTrackingPromptCard } from './StepTrackingPromptCard';
+export { ClosedAppStepsNote } from './ClosedAppStepsNote';
 export { StepSourcesLinkCard } from './StepSourcesLinkCard';
 export { SourcesSummaryCard } from './SourcesSummaryCard';
 export { SourceDeviceCard } from './SourceDeviceCard';

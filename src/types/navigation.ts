@@ -49,6 +49,8 @@ export type OnboardingStackParamList = {
  */
 export type PermissionsStackParamList = {
   ActivityPermission: undefined;
+  /** Counting kept alive with the app closed (D-132): battery, then autostart. */
+  BackgroundPermission: undefined;
   NotificationPermission: undefined;
   HealthConnectPermission: undefined;
   /**
@@ -155,6 +157,11 @@ export type RootStackParamList = {
    * D-20) — so it is pushed over Main, not in place of it.
    */
   VerifyContact: undefined;
+  /**
+   * The background-counting ask again, over Main, on every launch (and on a
+   * return after a while) until the phone allows it (D-132).
+   */
+  BackgroundPermission: undefined;
   /** Opened from the hydration screen's own header. */
   HydrationReminder: undefined;
   /** The reminder sound, from the reminder plan's own settings card. */

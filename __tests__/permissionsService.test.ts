@@ -18,6 +18,7 @@ import {
   pendingPermissionSteps,
   stepGoalNeedsChoosing,
 } from '../src/services/permissions';
+import { useStepsStore } from '../src/stores/stepsStore';
 
 jest.mock('../src/services/api/endpoints', () => ({
   ...jest.requireActual('../src/services/api/endpoints'),
@@ -69,6 +70,62 @@ test('a new Android phone gets all three, in order', async () => {
     'notifications',
     'healthConnect',
   ]);
+});
+
+const restrictions = (overrides: Record<string, unknown>) => ({
+  manufacturer: 'tecno',
+  brand: 'tecno',
+  aggressiveOem: true,
+  batteryOptimizationEnabled: true,
+  directPromptAvailable: true,
+  autoStartSettingsAvailable: true,
+  autoStartTarget: null,
+  backgroundStartNeedsExemption: false,
+  ...overrides,
+});
+
+test('a phone whose maker stops background apps is asked to keep counting alive, after activity (D-132)', async () => {
+  android({ activity: false, notifications: false });
+  useStepsStore.setState({ autostartOpened: false });
+  tracker.getHealthConnectStatus.mockResolvedValue({
+    availability: 'available',
+    stepsGranted: false,
+  });
+  tracker.getBackgroundRestrictionStatus.mockResolvedValueOnce(restrictions({}));
+
+  expect(await pendingPermissionSteps()).toEqual([
+    'activity',
+    'background',
+    'notifications',
+    'healthConnect',
+  ]);
+});
+
+test('the background step: autostart until opened once; stock Android never', async () => {
+  android({ activity: true, notifications: true });
+  tracker.getTrackingState.mockResolvedValue('running');
+  tracker.getHealthConnectStatus.mockResolvedValue({
+    availability: 'available',
+    stepsGranted: true,
+  });
+
+  useStepsStore.setState({ autostartOpened: false });
+  tracker.getBackgroundRestrictionStatus.mockResolvedValueOnce(
+    restrictions({ batteryOptimizationEnabled: false }),
+  );
+  expect(await pendingPermissionSteps()).toEqual(['background']);
+
+  useStepsStore.setState({ autostartOpened: true });
+  tracker.getBackgroundRestrictionStatus.mockResolvedValueOnce(
+    restrictions({ batteryOptimizationEnabled: false }),
+  );
+  expect(await pendingPermissionSteps()).toEqual([]);
+
+  // A Pixel keeps a foreground service alive: nothing to ask.
+  tracker.getBackgroundRestrictionStatus.mockResolvedValueOnce(
+    restrictions({ manufacturer: 'google', brand: 'google', aggressiveOem: false }),
+  );
+  expect(await pendingPermissionSteps()).toEqual([]);
 });
 
 test('what is already granted is not asked again', async () => {

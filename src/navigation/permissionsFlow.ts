@@ -9,6 +9,7 @@ export const PERMISSION_ROUTES: Record<
   keyof PermissionsStackParamList
 > = {
   activity: 'ActivityPermission',
+  background: 'BackgroundPermission',
   notifications: 'NotificationPermission',
   healthConnect: 'HealthConnectPermission',
 };
@@ -45,16 +46,26 @@ export function usePermissionStep(step: PermissionStep) {
     useNavigation<NativeStackNavigationProp<PermissionsStackParamList>>();
   const index = steps.indexOf(step);
 
-  const next = useCallback(() => {
-    const following = steps[index + 1];
-    if (following) {
-      navigation.navigate(PERMISSION_ROUTES[following]);
-    } else if (askGoal) {
-      navigation.navigate(STEP_GOAL_ROUTE);
-    } else {
-      finish();
-    }
-  }, [askGoal, finish, index, navigation, steps]);
+  /**
+   * `countingOff` — the activity screen ended without counting on: keeping
+   * counting alive in the background is then no question, and is passed
+   * over.
+   */
+  const next = useCallback(
+    (options?: { countingOff?: boolean }) => {
+      const following = steps
+        .slice(index + 1)
+        .find(candidate => candidate !== 'background' || !options?.countingOff);
+      if (following) {
+        navigation.navigate(PERMISSION_ROUTES[following]);
+      } else if (askGoal) {
+        navigation.navigate(STEP_GOAL_ROUTE);
+      } else {
+        finish();
+      }
+    },
+    [askGoal, finish, index, navigation, steps],
+  );
 
   return { position: index + 1, total: steps.length, next };
 }

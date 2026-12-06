@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { Platform, Text } from 'react-native';
+import { AppState, Platform, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { textOf as collectText } from './helpers/text';
 import { ToastProvider } from '../src/components/feedback/Toast';
 import { clearServerReads } from '../src/hooks/useServerRead';
 import { PermissionsNavigator } from '../src/navigation/PermissionsNavigator';
+import { InAppShellContext } from '../src/navigation/shellTabs';
 import { useAuthStore } from '../src/stores/authStore';
 import { useOnboardingStore } from '../src/stores/onboardingStore';
 import { useSettingsStore } from '../src/stores/settingsStore';
@@ -44,6 +45,9 @@ jest.mock('../src/services/api/endpoints', () => ({
 jest.mock('../src/services/steps', () => ({
   enableStepCounting: jest.fn().mockResolvedValue('started'),
   connectHealthConnect: jest.fn(),
+  backgroundAsk: jest.fn().mockResolvedValue('battery'),
+  improveBackgroundCounting: jest.fn().mockResolvedValue('battery'),
+  markBackgroundAsked: jest.fn(),
 }));
 jest.mock('../src/services/push', () => ({
   enablePushNotifications: jest.fn().mockResolvedValue(true),
@@ -99,6 +103,7 @@ let mounted: ReactTestRenderer.ReactTestRenderer | null = null;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  steps.backgroundAsk.mockResolvedValue('battery');
   clearServerReads();
   stepGoalNeedsChoosing.mockResolvedValue(false);
   api.activityApi.goal.mockResolvedValue(GOAL);
@@ -126,16 +131,18 @@ afterEach(async () => {
   }
 });
 
-const render = async () => {
+const render = async ({ inApp = false }: { inApp?: boolean } = {}) => {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
           <ToastProvider>
-            <NavigationContainer>
-              <PermissionsNavigator />
-            </NavigationContainer>
+            <InAppShellContext.Provider value={inApp}>
+              <NavigationContainer>
+                <PermissionsNavigator />
+              </NavigationContainer>
+            </InAppShellContext.Provider>
           </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>,
@@ -345,4 +352,112 @@ test('a goal that could not be saved still lets the user into the app', async ()
 
   expect(useSettingsStore.getState().dailyStepGoal).toBe(10_000);
   expect(done()).toEqual(['usr_1']);
+});
+
+describe('background counting (D-132)', () => {
+  /** Android's AppState listeners, so a return from the dialog can be played. */
+  const returnToApp = async () => {
+    const calls = (AppState.addEventListener as unknown as jest.Mock).mock
+      .calls as [string, (state: string) => void][];
+    await ReactTestRenderer.act(async () => {
+      for (const [event, listener] of calls) {
+        if (event === 'change') listener('active');
+      }
+    });
+  };
+
+  let os: { restore: () => void } | null = null;
+
+  beforeEach(() => {
+    os = jest.replaceProperty(Platform, 'OS', 'android');
+    jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation(() => ({ remove: jest.fn() }) as never);
+  });
+
+  afterEach(() => {
+    os?.restore();
+    jest.restoreAllMocks();
+  });
+
+  test('after counting is on, the one-tap battery ask; allowed, the flow moves on', async () => {
+    pendingPermissionSteps.mockResolvedValue(['activity', 'background']);
+    const tree = await render();
+
+    await press(tree, 'Allow physical activity');
+    expect(textOf(tree)).toContain('Keep counting in the background');
+    expect(textOf(tree)).toContain('Step 2 of 2');
+    expect(steps.markBackgroundAsked).toHaveBeenCalled();
+
+    await press(tree, 'Allow');
+    expect(steps.improveBackgroundCounting).toHaveBeenCalledTimes(1);
+    expect(done()).toEqual([]);
+
+    // The user taps Allow in the system dialog and comes back.
+    steps.backgroundAsk.mockResolvedValue(null);
+    await returnToApp();
+
+    expect(done()).toEqual(['usr_1']);
+  });
+
+  test('after the battery, the maker\'s autostart page; opened once, done', async () => {
+    pendingPermissionSteps.mockResolvedValue(['background']);
+    useStepsStore.setState({
+      background: {
+        manufacturer: 'tecno',
+        brand: 'tecno',
+        aggressiveOem: true,
+        batteryOptimizationEnabled: false,
+        directPromptAvailable: true,
+        autoStartSettingsAvailable: true,
+        autoStartTarget: null,
+        backgroundStartNeedsExemption: false,
+      },
+    });
+    steps.backgroundAsk.mockResolvedValue('autostart');
+    const tree = await render();
+
+    expect(textOf(tree)).toContain('One more switch');
+    expect(textOf(tree)).toContain('Tecno phones also stop apps');
+
+    steps.improveBackgroundCounting.mockImplementation(async () => {
+      steps.backgroundAsk.mockResolvedValue(null);
+      return 'autostart';
+    });
+    await press(tree, 'Open settings');
+
+    expect(done()).toEqual(['usr_1']);
+  });
+
+  test('"Not now" moves on, and a refused activity screen skips it', async () => {
+    pendingPermissionSteps.mockResolvedValue(['activity', 'background']);
+    steps.enableStepCounting.mockResolvedValueOnce('permission_denied');
+    const tree = await render();
+
+    await press(tree, 'Allow physical activity');
+
+    expect(textOf(tree)).not.toContain('Keep counting in the background');
+    expect(done()).toEqual(['usr_1']);
+  });
+
+  test('asked again over the app, it draws no tab bar over its buttons', async () => {
+    pendingPermissionSteps.mockResolvedValue(['background']);
+    const tree = await render({ inApp: true });
+
+    expect(textOf(tree)).toContain('Keep counting in the background');
+    const labels = labelsOf(tree);
+    for (const tab of ['Home', 'Coins', 'Shop', 'Account']) {
+      expect(labels).not.toContain(tab);
+    }
+  });
+
+  test('"Not now" on the battery ask lets the app open', async () => {
+    pendingPermissionSteps.mockResolvedValue(['background']);
+    const tree = await render();
+
+    await press(tree, 'Not now');
+
+    expect(steps.improveBackgroundCounting).not.toHaveBeenCalled();
+    expect(done()).toEqual(['usr_1']);
+  });
 });

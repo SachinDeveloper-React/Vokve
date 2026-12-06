@@ -10,7 +10,13 @@ import StepTracker, {
   type VerificationSnapshotOptions,
 } from 'react-native-step-tracker-pro';
 import { useCoinsStore } from '../stores/coinsStore';
-import { sentStepsOf, useStepsStore, type SyncedDayMark } from '../stores/stepsStore';
+import {
+  backgroundAskOf,
+  sentStepsOf,
+  useStepsStore,
+  type BackgroundAsk,
+  type SyncedDayMark,
+} from '../stores/stepsStore';
 import { useStreakStore } from '../stores/streakStore';
 import type {
   ActivityConfig,
@@ -131,13 +137,14 @@ export interface StepProfile {
  * there without opening the app, which is the whole point of a counter that
  * runs with the app closed.
  *
- * The figure is this phone's own — everything the tracker saw, a watch's
- * steps out of Health Connect included, and the batch the counter hands
- * over in one go after an OEM task killer lets the service back — while
- * every screen in the app shows only the part the server verified
- * (`verifiedActivityOf`). So the notification can read higher than the home
- * screen, and the text says why rather than leaving it as two numbers that
- * disagree.
+ * The figure is the one the dashboard shows (D-133): `notificationCount:
+ * 'observed'` (tracker 2.13) takes off the batch the counter hands over in
+ * one go after an OEM task killer lets the service back, and the steps the
+ * checks flagged — the two parts of a phone's count the server never
+ * verifies (`phoneClean`) and the live tail leaves out too (`liveTailOf`).
+ * A watch's steps out of Health Connect, when they win the day, are drawn
+ * as they are. The two can still part when the server refuses some of a
+ * day for its own reasons; the dashboard then shows less.
  *
  * The goal and the percentage are already on the row: the tracker sets the
  * sub-text to the goal and the progress bar to the percentage, so neither
@@ -145,7 +152,8 @@ export interface StepProfile {
  */
 const NOTIFICATION_COPY = {
   notificationTitle: '{steps} steps so far',
-  notificationText: '{distance} {unit} · {calories} kcal · verified when Vokve syncs',
+  notificationText: '{distance} {unit} · {calories} kcal',
+  notificationCount: 'observed',
 } as const;
 
 /**
@@ -422,9 +430,11 @@ let sharedOtherDevices: { date: string; steps: number } | null = null;
  * The user's other phones' steps today, handed to the tracker, which shows
  * them on top of this phone's own — the notification, the live count and
  * the daily goal — and never counts them as this phone's (D-53). The
- * server's day less whatever of it is this phone's own — what it last sent,
- * or what it is counting now, whichever is more. Before this phone has
- * counted or sent anything, all of the server's day is the other phones'.
+ * server's day less what of it is this phone's own: the server says so
+ * itself (D-134); a server that does not is answered by the old reckoning,
+ * what the phone last sent or is counting now, whichever is more. Before
+ * this phone has counted or sent anything, all of the server's day is the
+ * other phones'.
  */
 function shareOtherDevicesSteps(): void {
   if (!session) {
@@ -438,25 +448,10 @@ function shareOtherDevicesSteps(): void {
   if (!day) {
     return;
   }
-  // The server's day less what this phone put in it. The mark says what the
-  // phone sent; the tracker's own live count is the floor under it, because
-  // a mark can be missing while the server's day is full — a phone that
-  // changed hands, an account signed in again (`claimOwnership` clears the
-  // marks and leaves `serverWeek`), a pruned day. Taking the mark alone
-  // then handed the tracker this phone's whole day back as somebody else's,
-  // and it drew that on top of its own count: the notification, the goal
-  // ring and the dashboard all read about double until the next sync.
-  //
-  // Erring high here is the safe direction. A floor that is too high only
-  // hides other phones' steps for one pass, and the next sync corrects it;
-  // a floor too low shows this phone's walk twice.
-  const snapshot = state.today;
-  const counting =
-    snapshot && snapshot.date === today
-      ? snapshot.steps - (snapshot.otherDevicesSteps ?? 0)
-      : 0;
-  const mine = Math.max(sentStepsOf(state.synced[today]), counting);
-  const others = Math.max(0, Math.round(day.steps) - mine);
+  const others = Math.max(
+    0,
+    Math.round(day.steps) - ownShareOf(day, state, today),
+  );
   if (
     sharedOtherDevices?.date === today &&
     sharedOtherDevices.steps === others
@@ -477,6 +472,38 @@ function shareOtherDevicesSteps(): void {
       sharedOtherDevices = null;
       logger.warn('steps', "Other phones' steps were not shown", error);
     });
+}
+
+/**
+ * What of the server's day is this phone's own. The server's answer when it
+ * gives one (D-134): it knows which phone sent what. Without it, a guess —
+ * what the phone last sent, with its live count as the floor, because a
+ * mark can be missing while the server's day is full (a phone that changed
+ * hands, an account signed in again — `claimOwnership` clears the marks and
+ * leaves `serverWeek` — a pruned day), and taking the mark alone handed the
+ * tracker this phone's whole day back as somebody else's.
+ *
+ * The guess is wrong the other way on the day an install signs in: the
+ * server already held another install's walk, and the floor took the steps
+ * this phone had just counted to be part of it — 326 of a 689 — so the
+ * other phones' share shrank by exactly the walk and the notification fell
+ * from 1,015 back to 689 on the next app open. Only the server can tell
+ * those two apart, so its figure wins whenever it is there.
+ */
+function ownShareOf(
+  day: DailyActivity,
+  state: ReturnType<typeof steps>,
+  date: string,
+): number {
+  if (typeof day.ownSteps === 'number') {
+    return day.ownSteps;
+  }
+  const snapshot = state.today;
+  const counting =
+    snapshot && snapshot.date === date
+      ? snapshot.steps - (snapshot.otherDevicesSteps ?? 0)
+      : 0;
+  return Math.max(sentStepsOf(state.synced[date]), counting);
 }
 
 /** No other phones' steps on this phone any more: another account, or none. */
@@ -1076,16 +1103,16 @@ export async function disconnectHealthConnect(): Promise<void> {
 }
 
 /**
- * One screen of the phone's battery or autostart settings — never the direct
- * exemption prompt, which Play allows only for a few kinds of app. Called
+ * One step of lifting the phone's background limits: the system's one-tap
+ * battery dialog first (the manifest declares
+ * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS for it, so the user is not left to
+ * find Vokve in a settings list), then the maker's autostart screen. Called
  * again on a later visit until there is nothing left to lift.
  */
 export async function improveBackgroundCounting(): Promise<
   'none' | 'battery' | 'autostart'
 > {
-  const opened = await StepTracker.requestBackgroundPermissions({
-    directPrompt: false,
-  });
+  const opened = await StepTracker.requestBackgroundPermissions();
   // Recoveries from here on are the ones that say the fix did not take.
   useStepsStore.setState({
     recoveriesAcknowledged: steps().trackingHealth?.recoveryCount ?? 0,
@@ -1095,6 +1122,41 @@ export async function improveBackgroundCounting(): Promise<
   });
   return opened;
 }
+
+export type { BackgroundAsk } from '../stores/stepsStore';
+
+/**
+ * What this phone still needs before counting survives a swipe from
+ * Recents, or null when nothing (`backgroundAskOf`), read fresh from the
+ * phone. Android only. Never throws.
+ */
+export async function backgroundAsk(): Promise<BackgroundAsk | null> {
+  if (Platform.OS !== 'android' || !isSupported()) {
+    return null;
+  }
+  try {
+    const status = await StepTracker.getBackgroundRestrictionStatus();
+    useStepsStore.setState({ background: status });
+    return backgroundAskOf(useStepsStore.getState());
+  } catch (error) {
+    logger.debug('steps', 'Background limits not read', error);
+    return null;
+  }
+}
+
+/**
+ * Whether this launch has already shown the background ask — so the app
+ * does not put it up again the moment the set-up that asked it closes.
+ * Memory only: the next launch asks again, which is the point.
+ */
+let backgroundAskedAt: number | null = null;
+
+export const markBackgroundAsked = (): void => {
+  backgroundAskedAt = Date.now();
+};
+
+export const backgroundAskedThisLaunch = (): boolean =>
+  backgroundAskedAt !== null;
 
 /** How long sign-out waits for this phone's days to reach the server. */
 const SIGN_OUT_FLUSH_MS = 8000;
@@ -1523,12 +1585,19 @@ function recordSent(
     // quota, plus whatever was walked in between. Keeping the server's own
     // answer beside the local read is what stops the gap between them
     // becoming a phantom tail on the dashboard.
+    //
+    // The server says what of the day is this phone's (D-134). Without it,
+    // the day less the other phones' share the tracker was last given —
+    // which is only as right as that share was.
     const snapshot = state.today;
     const others =
       snapshot && snapshot.date === date
         ? snapshot.otherDevicesSteps ?? 0
         : 0;
-    const serverSteps = Math.max(0, Math.round(result.day.steps) - others);
+    const serverSteps =
+      typeof result.day.ownSteps === 'number'
+        ? result.day.ownSteps
+        : Math.max(0, Math.round(result.day.steps) - others);
     return {
       synced: { ...state.synced, [date]: { ...figures, serverSteps, at } },
       serverDays: { ...state.serverDays, [date]: result.day },

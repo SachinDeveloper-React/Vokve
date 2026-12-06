@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ActivityPermissionScreen } from '../screens/onboarding/ActivityPermissionScreen';
+import { BackgroundPermissionScreen } from '../screens/onboarding/BackgroundPermissionScreen';
 import { HealthConnectPermissionScreen } from '../screens/onboarding/HealthConnectPermissionScreen';
 import { NotificationPermissionScreen } from '../screens/onboarding/NotificationPermissionScreen';
 import { StepGoalSetupScreen } from '../screens/onboarding/StepGoalSetupScreen';
@@ -24,6 +25,7 @@ const Stack = createNativeStackNavigator<PermissionsStackParamList>();
 
 const SCREENS: Record<PermissionStep, React.ComponentType> = {
   activity: ActivityPermissionScreen,
+  background: BackgroundPermissionScreen,
   notifications: NotificationPermissionScreen,
   healthConnect: HealthConnectPermissionScreen,
 };
@@ -39,7 +41,8 @@ interface Setup {
 
 /**
  * The set-up between sign-in and the app: the permission screens (D-54) —
- * physical activity, notifications, Health Connect, only the ones this
+ * physical activity, background counting (D-132), notifications, Health
+ * Connect, only the ones this
  * phone still needs — then the daily step goal (D-55), while the account
  * has never chosen one. Both worked out once, as the flow opens. Through
  * the last screen, or with none to show, the account is marked as having
