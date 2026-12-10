@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">vokve</string>
+    <string name="app_name">Vokve</string>
     <!-- Facebook Login (RULES O18): developers.facebook.com, app "Vokve". Public values, not secrets. -->
     <string name="facebook_app_id" translatable="false">1351878143619705</string>
     <string name="facebook_client_token" translatable="false">2cac475823225f4a00ff87d0f01c3ecd</string>

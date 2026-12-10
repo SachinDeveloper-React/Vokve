@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "1098246351234-d5atma7egpnqlm8fshaccqik563d94ts.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vokve.fitness",
+            "certificate_hash": "5a4ae518e2c4b40ede850fe78710db603d1f6d91"
+          }
+        },
+        {
+          "client_id": "1098246351234-eq5md8tfh2hvpcc2ng8lb0nglnrp34rh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vokve.fitness",
+            "certificate_hash": "b3b13c847779da506f42fafcb23db0f02eb11e1e"
+          }
+        },
+        {
           "client_id": "1098246351234-kk430apqv6gsqkv5pqs81u5da89nho9c.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -27,6 +43,14 @@
           "android_info": {
             "package_name": "com.vokve.fitness",
             "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "1098246351234-q940ithpnfac07kef98fud063ho3va2s.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vokve.fitness",
+            "certificate_hash": "0c2d780df3d61dbe7e68d0d106db36079eb07f8d"
           }
         },
         {
@@ -45,6 +69,13 @@
             {
               "client_id": "1098246351234-d1jqe3edqm4f23961qqfgd78ucd9spbc.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "1098246351234-5p0j2c1lifopaf4hegnr6jr2sl7k11le.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.vokve.fitness"
+              }
             }
           ]
         }

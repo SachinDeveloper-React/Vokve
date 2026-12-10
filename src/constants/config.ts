@@ -144,7 +144,7 @@ export const config = {
    * carry their own build number, and a marketing version that disagreed
    * between platforms would make a support ticket impossible to place.
    */
-  appVersion: '1.0.0',
+  appVersion: '1.1.0',
 
   /**
    * Fake round-trip time for mock responses. Not zero on purpose: spinners,
