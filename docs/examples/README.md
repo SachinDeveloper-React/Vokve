@@ -32,5 +32,7 @@ cd vokve-crm && npm run examples        # → ../docs/examples
 Press **Check the sheet** first. It reads the file, maps the columns and asks
 the API what it *would* do without writing anything — every row it cannot
 read comes back with its line number and the reason. For products, the shelf
-named in a row has to exist already (Shelves & subcategories), and prices are
-in rupees.
+named in a row has to exist already (Categories — "Load the standard structure"
+makes every shelf the examples use), and prices are in rupees. Delivery,
+returns, warranty and the maker's label facts come in by sheet too; a cell the
+importer cannot read (`7-10 days` as return days) stops its row with the reason.
