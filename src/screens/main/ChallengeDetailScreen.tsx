@@ -19,6 +19,7 @@ import {
   TopParticipantsCard,
   type ChallengeDetailTab,
 } from '../../components/challenges';
+import { AppleNotSponsorNote } from '../../components/leaderboard/AppleNotSponsorNote';
 import { Icon } from '../../components/media/Icon';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
@@ -208,6 +209,8 @@ export const ChallengeDetailScreen = () => {
         ) : (
           <ChallengeParticipantsCard detail={detail.data} />
         )}
+
+        <AppleNotSponsorNote />
       </ScrollView>
 
       <View style={[styles.bar, { paddingBottom: tabBarSpace }]}>

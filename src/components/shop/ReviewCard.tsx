@@ -17,6 +17,8 @@ interface Props {
   itemTitle?: string;
   /** Offered on the reader's own review. */
   onEdit?: (review: Review) => void;
+  /** Offered on everybody else's (D-140). */
+  onReport?: (review: Review) => void;
 }
 
 /**
@@ -24,9 +26,10 @@ interface Props {
  * (D-130) to open full screen, and who — a
  * first name, a "Verified buyer" tick where the shop sold it to them.
  * The reader's own carries an Edit instead of a byline, since they know
- * who wrote it.
+ * who wrote it; anybody else's carries a Report (D-140).
  */
-export const ReviewCard = memo(({ review, itemTitle, onEdit }: Props) => {
+export const ReviewCard = memo(
+  ({ review, itemTitle, onEdit, onReport }: Props) => {
   const { colors } = useTheme();
   // The writer sees their own photos still being checked, marked so; a
   // photo turned down is not drawn at all (D-130).
@@ -81,10 +84,23 @@ export const ReviewCard = memo(({ review, itemTitle, onEdit }: Props) => {
               </AppText>
             </Pressable>
           ) : null}
+          {!review.mine && onReport ? (
+            <Pressable
+              onPress={() => onReport(review)}
+              feedback="opacity"
+              accessibilityRole="button"
+              accessibilityLabel={`Report ${review.authorName}'s review`}
+            >
+              <AppText variant="micro" color="textTertiary">
+                Report
+              </AppText>
+            </Pressable>
+          ) : null}
         </HStack>
       </VStack>
     </Card>
   );
-});
+  },
+);
 
 ReviewCard.displayName = 'ReviewCard';

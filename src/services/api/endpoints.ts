@@ -468,6 +468,15 @@ const realShopApi: ShopApi = {
     request(okSchema, client =>
       client.delete(`/shop/items/${encodeURIComponent(itemId)}/reviews/me`),
     ),
+  reportReview: (itemId, reviewId, input) =>
+    request(okSchema, client =>
+      client.post(
+        `/shop/items/${encodeURIComponent(
+          itemId,
+        )}/reviews/${encodeURIComponent(reviewId)}/report`,
+        input,
+      ),
+    ),
   related: itemId =>
     request(productRelatedSchema, client =>
       client.get(`/shop/items/${encodeURIComponent(itemId)}/related`),
@@ -1216,6 +1225,8 @@ export const shopApi: ShopApi = {
   writeReview: (itemId, input) =>
     pick('mockShopApi', realShopApi).writeReview(itemId, input),
   deleteReview: itemId => pick('mockShopApi', realShopApi).deleteReview(itemId),
+  reportReview: (itemId, reviewId, input) =>
+    pick('mockShopApi', realShopApi).reportReview(itemId, reviewId, input),
   related: itemId => pick('mockShopApi', realShopApi).related(itemId),
   tapBanner: bannerId => pick('mockShopApi', realShopApi).tapBanner(bannerId),
   delivery: (itemId, addressId) =>

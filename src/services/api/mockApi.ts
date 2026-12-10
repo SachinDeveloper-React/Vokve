@@ -700,6 +700,7 @@ export const mockAuthApi: AuthApi = {
     mockWishlist = [];
     mockReviews = [];
     mockReviewPhotos = {};
+    mockReportedReviews = new Set();
     mockViews = [];
     mockQuestions = MOCK_TEAM_QUESTIONS.map(row => ({ ...row }));
     mockPrivacy = {
@@ -4170,6 +4171,8 @@ let mockCart: {
 }[] = [];
 let mockWishlist: { itemId: string; addedAt: string }[] = [];
 let mockReviews: (Review & { userId: string })[] = [];
+/** `<userId>:<reviewId>` — what each member has reported (D-140). */
+let mockReportedReviews = new Set<string>();
 /** What this member opened, newest first (RULES R21). */
 let mockViews: { itemId: string; at: string }[] = [];
 /**
@@ -4802,6 +4805,8 @@ export const mockShopApi: ShopApi = {
     const readerId = currentUser?.id ?? null;
     const all = mockReviews
       .filter(r => r.itemId === itemId)
+      // A review the reader reported is gone for them (D-140).
+      .filter(r => !mockReportedReviews.has(`${readerId}:${r.id}`))
       .sort((a, b) =>
         query.sort === 'top'
           ? b.rating - a.rating || b.createdAt.localeCompare(a.createdAt)
@@ -4894,6 +4899,19 @@ export const mockShopApi: ShopApi = {
       r => !(r.itemId === itemId && r.userId === currentUser?.id),
     );
     if (mockReviews.length === before) throw notFound('Your review');
+    return { ok: true };
+  },
+  async reportReview(itemId, reviewId) {
+    await delay();
+    const review = mockReviews.find(
+      r => r.id === reviewId && r.itemId === itemId,
+    );
+    if (!review) throw notFound('That review');
+    if (review.userId === currentUser?.id) {
+      const message = 'This is your own review. Edit or delete it instead.';
+      throw new ApiError('validation', message, 422, { reason: message });
+    }
+    mockReportedReviews.add(`${currentUser?.id ?? null}:${reviewId}`);
     return { ok: true };
   },
   /**

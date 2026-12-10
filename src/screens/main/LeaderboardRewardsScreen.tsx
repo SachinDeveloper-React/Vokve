@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { AppleNotSponsorNote } from '../../components/leaderboard/AppleNotSponsorNote';
 import { BestRankingsCard } from '../../components/leaderboard/BestRankingsCard';
 import { CurrentLeaderboardCard } from '../../components/leaderboard/CurrentLeaderboardCard';
 import { LeaderboardHeader } from '../../components/leaderboard/LeaderboardHeader';
@@ -183,6 +184,8 @@ export const LeaderboardRewardsScreen = () => {
             onRetry={rules.reload}
           />
         )}
+
+        <AppleNotSponsorNote />
       </ScrollView>
     </Screen>
   );

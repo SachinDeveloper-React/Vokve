@@ -1,14 +1,15 @@
-import React, { memo, useCallback, useEffect } from 'react';
+import React, { memo, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { MessageSquarePlus } from 'lucide-react-native';
 import { useReviews } from '../../hooks/useReviews';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
-import type { ShopItem } from '../../types/models';
+import type { Review, ShopItem } from '../../types/models';
 import { withAlpha } from '../../utils/color';
 import { HStack, VStack } from '../layout/Stack';
 import { Icon } from '../media/Icon';
 import { RatingStars } from '../shop/RatingStars';
+import { ReportReviewSheet } from '../shop/ReportReviewSheet';
 import { ReviewCard } from '../shop/ReviewCard';
 import { ReviewPhotoStrip } from '../shop/ReviewPhotoStrip';
 import { ShopSectionHeader } from '../shop/ShopSectionHeader';
@@ -71,6 +72,10 @@ export const ProductReviewsSection = memo(({ item, title, shown }: Props) => {
     () => navigation.navigate('Reviews', { itemId: item.id }),
     [item.id, navigation],
   );
+  const [reporting, setReporting] = useState<Review | null>(null);
+  const closeReport = useCallback(() => setReporting(null), []);
+  // Read again rather than only dropping it, so the next best review takes its place.
+  const onReported = useCallback(() => refresh(), [refresh]);
 
   const summary = reviews.summary ?? {
     average: item.rating.average,
@@ -170,8 +175,16 @@ export const ProductReviewsSection = memo(({ item, title, shown }: Props) => {
           review={review}
           itemTitle={item.title}
           onEdit={review.mine ? onWrite : undefined}
+          onReport={setReporting}
         />
       ))}
+
+      <ReportReviewSheet
+        itemId={item.id}
+        review={reporting}
+        onClose={closeReport}
+        onReported={onReported}
+      />
 
       <HStack gap="sm">
         <View style={half}>

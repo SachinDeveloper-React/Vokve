@@ -23,6 +23,8 @@ export interface Reviews {
   loadMore: () => void;
   retry: () => void;
   refresh: () => void;
+  /** Takes one off the list here and now — the reader reported it (D-140). */
+  remove: (reviewId: string) => void;
 }
 
 /**
@@ -107,6 +109,12 @@ export function useReviews(
     else fetchPage(null);
   }, [fetchPage, nextCursor, reviews.length]);
 
+  const remove = useCallback(
+    (reviewId: string) =>
+      setReviews(current => current.filter(review => review.id !== reviewId)),
+    [],
+  );
+
   return {
     reviews,
     summary,
@@ -120,5 +128,6 @@ export function useReviews(
     loadMore,
     retry,
     refresh,
+    remove,
   };
 }

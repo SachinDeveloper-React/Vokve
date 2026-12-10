@@ -6,6 +6,7 @@ import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { Pressable } from '../../components/form/Pressable';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { RatingStars } from '../../components/shop/RatingStars';
+import { ReportReviewSheet } from '../../components/shop/ReportReviewSheet';
 import { ReviewCard } from '../../components/shop/ReviewCard';
 import { ReviewPhotoStrip } from '../../components/shop/ReviewPhotoStrip';
 import { AppText } from '../../components/ui/AppText';
@@ -67,11 +68,18 @@ export const ReviewsScreen = () => {
     [itemId, navigation],
   );
   const onEdit = useCallback((_review: Review) => onWrite(), [onWrite]);
+  const [reporting, setReporting] = useState<Review | null>(null);
+  const closeReport = useCallback(() => setReporting(null), []);
 
   const renderItem = useCallback<ListRenderItem<Review>>(
     ({ item: review }) => (
       <View style={styles.row}>
-        <ReviewCard review={review} itemTitle={item?.title} onEdit={onEdit} />
+        <ReviewCard
+          review={review}
+          itemTitle={item?.title}
+          onEdit={onEdit}
+          onReport={setReporting}
+        />
       </View>
     ),
     [item?.title, onEdit, styles.row],
@@ -249,6 +257,12 @@ export const ReviewsScreen = () => {
         onEndReachedThreshold={0.4}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+      />
+      <ReportReviewSheet
+        itemId={itemId}
+        review={reporting}
+        onClose={closeReport}
+        onReported={reviews.remove}
       />
     </Screen>
   );

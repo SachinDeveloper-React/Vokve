@@ -267,7 +267,11 @@ export const WriteReviewScreen = () => {
       onPressBack();
     } catch (caught) {
       const apiError = toApiError(caught);
-      setError(apiError.fieldErrors.body ?? apiError.message);
+      setError(
+        apiError.fieldErrors.body ??
+          apiError.fieldErrors.title ??
+          apiError.message,
+      );
       setSubmitting(false);
     }
   }, [

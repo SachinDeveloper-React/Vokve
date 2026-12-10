@@ -35,6 +35,7 @@ import type {
   ShopAds,
   Review,
   ReviewPage,
+  ReviewReportReason,
   ShopQuestion,
   ShopQuestionPage,
   ShopConfig,
@@ -512,6 +513,12 @@ export interface ReviewInput {
   photos?: string[];
 }
 
+/** Reporting somebody else's review (D-140). */
+export interface ReviewReportInput {
+  reason: ReviewReportReason;
+  note?: string | null;
+}
+
 /** One review photo on its way up: base64 without a `data:` prefix, as an avatar is sent. */
 export interface ReviewPhotoUpload {
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -548,6 +555,15 @@ export interface ShopApi {
   /** Creates or replaces the reader's own review of the item. */
   writeReview(itemId: string, input: ReviewInput): Promise<Review>;
   deleteReview(itemId: string): Promise<{ ok: boolean }>;
+  /**
+   * Reports somebody else's review (D-140): the reader never sees it again,
+   * and the team looks at it on the panel. Reporting it twice is once.
+   */
+  reportReview(
+    itemId: string,
+    reviewId: string,
+    input: ReviewReportInput,
+  ): Promise<{ ok: boolean }>;
   /**
    * Everything a product page draws under the item (`GET
    * /shop/items/:id/related`, RULES R21): the parts in the order the panel

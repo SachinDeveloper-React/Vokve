@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { AppleNotSponsorNote } from '../../components/leaderboard/AppleNotSponsorNote';
 import { AchievementsCard } from '../../components/challenges/AchievementsCard';
 import { ActiveChallengesCard } from '../../components/challenges/ActiveChallengesCard';
 import { ChallengeCheerCard } from '../../components/challenges/ChallengeCheerCard';
@@ -276,6 +277,7 @@ export const ChallengesScreen = () => {
 
         <ChallengeCheerCard name={user?.name} />
         <ReferralPromoCard card={referralCard} onPress={onOpenReferral} />
+        <AppleNotSponsorNote />
       </ScrollView>
 
       <CalendarSheet

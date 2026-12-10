@@ -21,6 +21,7 @@ import { CheckoutScreen } from '../src/screens/main/CheckoutScreen';
 import { PaymentScreen } from '../src/screens/main/PaymentScreen';
 import { OrderConfirmationScreen } from '../src/screens/main/OrderConfirmationScreen';
 import { ProductDetailScreen } from '../src/screens/main/ProductDetailScreen';
+import { ReviewsScreen } from '../src/screens/main/ReviewsScreen';
 import { WishlistScreen } from '../src/screens/main/WishlistScreen';
 import { WriteReviewScreen } from '../src/screens/main/WriteReviewScreen';
 import { AskQuestionScreen } from '../src/screens/main/AskQuestionScreen';
@@ -83,6 +84,7 @@ jest.mock('../src/services/api/endpoints', () => ({
     reviews: jest.fn(),
     writeReview: jest.fn(),
     deleteReview: jest.fn(),
+    reportReview: jest.fn(),
     related: jest.fn(async () => {
       throw new Error('offline');
     }),
@@ -155,6 +157,7 @@ const {
     config: jest.Mock;
     reviews: jest.Mock;
     writeReview: jest.Mock;
+    reportReview: jest.Mock;
     related: jest.Mock;
     tapBanner: jest.Mock;
     ads: jest.Mock;
@@ -503,6 +506,7 @@ beforeEach(() => {
   shopApi.config.mockReset().mockResolvedValue(SHOP_CONFIG);
   shopApi.reviews.mockReset().mockResolvedValue(EMPTY_REVIEWS);
   shopApi.writeReview.mockReset();
+  shopApi.reportReview.mockReset();
   cartApi.get
     .mockReset()
     .mockResolvedValue({ lines: [], count: 0, quote: quoteFor(cap) });
@@ -2255,5 +2259,54 @@ describe('WishlistScreen and WriteReviewScreen', () => {
     });
     expect(mockGoBack).toHaveBeenCalled();
     expect(buttonNamed(tree, 'Post review')).toBeDefined();
+  });
+});
+
+describe('ReviewsScreen: reporting a review (D-140)', () => {
+  const review = (id: string, authorName: string, body: string, mine: boolean) => ({
+    id,
+    itemId: 'cap',
+    rating: 1,
+    title: null,
+    body,
+    authorName,
+    verified: false,
+    mine,
+    photos: [],
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  });
+
+  test("anybody else's review can be reported, and it leaves the list at once", async () => {
+    mockRouteParams = { itemId: 'cap' };
+    const theirs = review('rev_1', 'Ravi', 'Rubbish, a total waste of coins.', false);
+    const own = review('rev_2', 'Asha', 'The strap broke on day two.', true);
+    shopApi.reviews.mockResolvedValue({
+      ...EMPTY_REVIEWS,
+      data: [theirs, own],
+      mine: own,
+      summary: { average: 1, count: 2, histogram: [2, 0, 0, 0, 0] },
+      photos: [],
+      photoCount: 0,
+    });
+    shopApi.reportReview.mockResolvedValue({ ok: true });
+    const tree = await render(<ReviewsScreen />);
+    expect(allText(tree)).toContain('Rubbish, a total waste of coins.');
+    // Their own review carries Edit, never Report.
+    expect(
+      tree.root.findAll(n => n.props?.accessibilityLabel === "Report Asha's review"),
+    ).toHaveLength(0);
+
+    await press(tree, "Report Ravi's review");
+    expect(allText(tree)).toContain('Report this review');
+    await press(tree, 'Rude or offensive');
+
+    expect(shopApi.reportReview).toHaveBeenCalledWith('cap', 'rev_1', {
+      reason: 'offensive',
+    });
+    const text = allText(tree);
+    expect(text).not.toContain('Rubbish, a total waste of coins.');
+    expect(text).toContain('The strap broke on day two.');
+    expect(text).toContain('Thanks for telling us');
   });
 });
