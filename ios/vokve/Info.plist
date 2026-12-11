@@ -75,6 +75,8 @@
 	<string>VOKVE uses the camera so you can take a profile photo.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Vokve reads your steps and walking distance from Apple Health, so the steps your Apple Watch or another fitness app records count towards your daily goal.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Vokve does not save anything to Apple Health. It only reads your steps and walking distance so they count towards your daily goal.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Vokve counts your steps with your iPhone's motion sensor, all day, even when the app is closed.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
