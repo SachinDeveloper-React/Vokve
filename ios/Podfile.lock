@@ -1722,7 +1722,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-step-tracker-pro-ios (1.1.1):
+  - react-native-step-tracker-pro-ios (1.1.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3037,7 +3037,7 @@ SPEC CHECKSUMS:
   react-native-netinfo: afde752bbbafa8accf42ec4e8c82a91f3624922f
   react-native-safe-area-context: 276e80a088fdae79726b2df0ebba55e7a4fecce4
   react-native-slider: d6379d800f35f7ca90678110d37169870fe8b2d6
-  react-native-step-tracker-pro-ios: 9155553e2cd3ba3990443c7646ab0a1f067c9911
+  react-native-step-tracker-pro-ios: e5eaed9da1b3e9695ea43362008db9696b02d6bf
   React-NativeModulesApple: adb1dd8361dff80e9f6652fb3fdbf033cfbe2a89
   React-networking: cd4507ec02cd4cbc432eed014ef5c49a874d8d43
   React-oscompat: 3175a287dd7175d1a20fdce5048a4b9e11f4b915
@@ -3090,7 +3090,7 @@ SPEC CHECKSUMS:
   RNSVG: 4da2e0a724c48a841e0dbfbdc7db39286c050b61
   RNWorklets: e00d9fe0f91ef81e6056248566c84501506ad539
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  vokve-app-icon: 0dfbed2a57de75147ca06170d204b24ad5fcf27d
+  vokve-app-icon: 8647adb016df86aec411f9fe043a98e8c0e9303d
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
 PODFILE CHECKSUM: 535596ac7b58ff5e1601117a5d4989483f1a768a

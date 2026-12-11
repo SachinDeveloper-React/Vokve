@@ -1,7 +1,7 @@
 {
   "ios": {
     "engine": "hot-updater/interface@1",
-    "hash": "3fff6243e1c241623890cdf2d000bf8bcc0badd32a7430caf3e0145b470c6369",
+    "hash": "77e88af6040941582402b401c8206b8425fa723b19e5b99f7620825b27efd32f",
     "sources": [
       {
         "type": "contents",
@@ -222,11 +222,11 @@
       {
         "type": "contents",
         "id": "dependency:react-native-step-tracker-pro-ios",
-        "contents": "react-native-step-tracker-pro-ios@1.1.1",
+        "contents": "react-native-step-tracker-pro-ios@1.1.2",
         "reasons": [
           "native-dependency"
         ],
-        "hash": "f5aa7ade6280703e91e05e40fb1f4102718356ace3d50d8425a32d86dfa80e4b"
+        "hash": "5538522289a9fe73015768f57a64f29d582e964f3b3da7977c239a5b3b472754"
       },
       {
         "type": "contents",
@@ -267,7 +267,7 @@
   },
   "android": {
     "engine": "hot-updater/interface@1",
-    "hash": "3d729a430e8132a5e294478be2d03f112cba9cb12aa617f714a453c82d955fab",
+    "hash": "f2c86fba62eeb3cf6fbb8c279e0fcdacba6833886766357f4e4238d1af1aff35",
     "sources": [
       {
         "type": "contents",
@@ -488,11 +488,11 @@
       {
         "type": "contents",
         "id": "dependency:react-native-step-tracker-pro",
-        "contents": "react-native-step-tracker-pro@2.11.0",
+        "contents": "react-native-step-tracker-pro@2.13.1",
         "reasons": [
           "native-dependency"
         ],
-        "hash": "833c2b6e53e624292d215d9f269a36c61c5ad72a0e6d0dc9a1276973e2f4b1df"
+        "hash": "3746df0d46a775f3254e128bee06765e695c1526c162642af2c21abcec6606d3"
       },
       {
         "type": "contents",
