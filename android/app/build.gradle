@@ -121,8 +121,8 @@ android {
         applicationId "com.vokve.fitness"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
     }
     androidResources {
         // The app is written in English and nothing else. Its libraries are
