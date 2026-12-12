@@ -208,7 +208,54 @@ describe('FoodLibraryScreen', () => {
     expect(useMealDraftStore.getState().foods).toHaveLength(2);
     const text = allText(tree);
     expect(text).toContain('2 foods on this meal');
-    expect(text).toContain('×2'); // the row says how many are on the meal
+    // The row says how many are on the meal, beside a way to take one back.
+    expect(
+      tree.root.findAll(
+        n => n.props?.accessibilityLabel === '2 on this meal',
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  test('the minus takes back the helping that was one too many', async () => {
+    const whole = await mockNutritionApi.foodLibrary({ limit: 200 });
+    const first = whole.data[0];
+    const second = whole.data[1];
+    const tree = await render();
+
+    // Nothing on the meal, nothing to take back: the row offers only a "+".
+    expect(
+      tree.root.findAll(
+        n => n.props?.accessibilityLabel === `One fewer ${first.name}`,
+      ),
+    ).toHaveLength(0);
+
+    await pressPrefixed(tree, `Add ${first.name},`);
+    await pressPrefixed(tree, `Add ${second.name},`);
+    await pressPrefixed(tree, `Add ${first.name},`);
+    expect(useMealDraftStore.getState().foods).toHaveLength(3);
+
+    await pressLabelled(tree, `One fewer ${first.name}`);
+
+    // The latest helping of that food went; the food in between stayed put.
+    expect(
+      useMealDraftStore.getState().foods.map(food => food.name),
+    ).toEqual([first.name, second.name]);
+    expect(allText(tree)).toContain('2 foods on this meal');
+
+    await pressLabelled(tree, `One more ${first.name}`);
+    expect(useMealDraftStore.getState().foods).toHaveLength(3);
+
+    await pressLabelled(tree, `One fewer ${first.name}`);
+    await pressLabelled(tree, `One fewer ${first.name}`);
+    expect(
+      useMealDraftStore.getState().foods.map(food => food.name),
+    ).toEqual([second.name]);
+    // Back to none: the minus goes with the count.
+    expect(
+      tree.root.findAll(
+        n => n.props?.accessibilityLabel === `One fewer ${first.name}`,
+      ),
+    ).toHaveLength(0);
   });
 
   test('nothing picked here reaches the diary', async () => {

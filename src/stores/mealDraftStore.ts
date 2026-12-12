@@ -34,8 +34,34 @@ interface MealDraftState {
   add: (item: FoodItem) => void;
   addCustom: (food: CustomDraftFood) => void;
   remove: (key: string) => void;
+  /**
+   * Takes one helping of a food back off — the latest one added, which is
+   * the one a slip of the thumb just put there. Nothing happens when the
+   * meal holds none of it.
+   */
+  removeOne: (food: Pick<FoodItem, 'name' | 'portion'>) => void;
   /** Empties the draft — what opening the Add Meal screen does. */
   clear: () => void;
+}
+
+/**
+ * What makes two rows "the same food" when counting helpings: its name and
+ * the portion the figures describe. A banana from the quick-add row, the
+ * search and the library is one food; a banana of a different size is not.
+ */
+export const draftFoodKey = (food: Pick<FoodItem, 'name' | 'portion'>) =>
+  `${food.name}|${food.portion}`;
+
+/** How many helpings of each food are on the meal, by `draftFoodKey`. */
+export function countDraftFoods(
+  foods: readonly DraftFood[],
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const food of foods) {
+    const key = draftFoodKey(food);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
 }
 
 let count = 0;
@@ -90,6 +116,24 @@ export const useMealDraftStore = create<MealDraftState>()((set, get) => ({
 
   remove: key =>
     set(state => ({ foods: state.foods.filter(food => food.key !== key) })),
+
+  removeOne: food =>
+    set(state => {
+      const wanted = draftFoodKey(food);
+      let index = -1;
+      for (let i = state.foods.length - 1; i >= 0; i -= 1) {
+        if (draftFoodKey(state.foods[i]) === wanted) {
+          index = i;
+          break;
+        }
+      }
+      if (index === -1) {
+        return state;
+      }
+      return {
+        foods: [...state.foods.slice(0, index), ...state.foods.slice(index + 1)],
+      };
+    }),
 
   clear: () => {
     if (get().foods.length > 0) {

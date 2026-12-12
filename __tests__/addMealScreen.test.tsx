@@ -270,6 +270,26 @@ describe('AddMealScreen', () => {
     expect(nutritionApi.remove).not.toHaveBeenCalled();
   });
 
+  test('a quick add tapped twice is one minus from right again', async () => {
+    const tree = await render();
+    press(tree, 'Add Banana');
+    press(tree, 'Add Banana');
+    expect(allText(tree)).toContain('Added Foods (2)');
+
+    // The tile itself says how many, and offers the way back.
+    press(tree, 'One fewer Banana');
+
+    expect(allText(tree)).toContain('Added Foods (1)');
+    expect(useMealDraftStore.getState().foods.map(f => f.name)).toEqual([
+      'Banana',
+    ]);
+
+    press(tree, 'One more Banana');
+    expect(allText(tree)).toContain('Added Foods (2)');
+    // Still a draft: neither button reached the diary.
+    expect(sent()).toEqual([]);
+  });
+
   test('search finds a food and adding one clears the term', async () => {
     const tree = await render();
 

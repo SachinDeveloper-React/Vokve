@@ -15,7 +15,7 @@ import Animated, {
 import { duration, HIT_SLOP_MIN, useTheme } from '../../theme';
 import { withAlpha } from '../../utils/color';
 
-type Feedback = 'opacity' | 'scale' | 'highlight' | 'none';
+type Feedback = 'opacity' | 'scale' | 'grow' | 'highlight' | 'none';
 
 export interface PressableProps extends Omit<RNPressableProps, 'style'> {
   children: React.ReactNode;
@@ -34,6 +34,12 @@ const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 /** Pressed-state depths, matched to the feedback each one drives. */
 const PRESSED_OPACITY = 0.6;
 const PRESSED_SCALE = 0.96;
+/**
+ * A card held down lifts a little towards the thumb. Kept small: a list row
+ * the width of the screen grows by about seven points a side, which reads as
+ * "this one" without spilling past the screen's own padding.
+ */
+const PRESSED_GROW = 1.04;
 
 /**
  * The app's pressable primitive.
@@ -110,6 +116,10 @@ export const Pressable = memo(
         case 'scale':
           return {
             transform: [{ scale: 1 - progress.value * (1 - PRESSED_SCALE) }],
+          };
+        case 'grow':
+          return {
+            transform: [{ scale: 1 + progress.value * (PRESSED_GROW - 1) }],
           };
         case 'highlight':
           return {

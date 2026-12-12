@@ -29,7 +29,10 @@ import {
 import { nutritionApi } from '../../services/api/endpoints';
 import { toApiError } from '../../services/api/errors';
 import { useCoinBalance } from '../../stores/coinsStore';
-import { useMealDraftStore } from '../../stores/mealDraftStore';
+import {
+  countDraftFoods,
+  useMealDraftStore,
+} from '../../stores/mealDraftStore';
 import { outcomeOf, useNutritionStore } from '../../stores/nutritionStore';
 import { useThemedStyles, type ThemeShape } from '../../theme';
 import type { FoodItem, MealSlot } from '../../types/models';
@@ -92,6 +95,7 @@ export const AddMealScreen = () => {
   const addFoodToDraft = useMealDraftStore(s => s.add);
   const addCustomToDraft = useMealDraftStore(s => s.addCustom);
   const removeFromDraft = useMealDraftStore(s => s.remove);
+  const removeOneFromDraft = useMealDraftStore(s => s.removeOne);
   const clearDraft = useMealDraftStore(s => s.clear);
 
   const [slot, setSlot] = useState<MealSlot>(params?.slot ?? 'breakfast');
@@ -142,6 +146,9 @@ export const AddMealScreen = () => {
   const quickAdds = useQuickAddFoods().data ?? NO_FOODS;
   const search = useFoodSearch(query);
   const results = search.data ?? NO_FOODS;
+
+  /** Helpings of each food on the draft — the number on each quick-add tile. */
+  const draftCounts = useMemo(() => countDraftFoods(foods), [foods]);
 
   const totals = useMemo(
     () =>
@@ -195,8 +202,14 @@ export const AddMealScreen = () => {
     [removeFromDraft],
   );
 
+  /** The minus on a quick-add tile: one helping of that food back off. */
+  const removeOneFood = useCallback(
+    (item: FoodItem) => removeOneFromDraft(item),
+    [removeOneFromDraft],
+  );
+
   // The whole library is a screen of its own: it is paged, searchable and
-  // long, which is more than a row of four tiles can be made to hold.
+  // long, which is more than a row of quick-add tiles can be made to hold.
   const openLibrary = useCallback(
     () => navigation.navigate('FoodLibrary'),
     [navigation],
@@ -335,7 +348,9 @@ export const AddMealScreen = () => {
         ) : (
           <FoodQuickAddRow
             items={quickAdds}
+            counts={draftCounts}
             onAdd={addFood}
+            onRemove={removeOneFood}
             onPressMore={openLibrary}
             onPressViewAll={openLibrary}
           />

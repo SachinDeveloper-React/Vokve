@@ -22,7 +22,11 @@ import { Screen } from '../../components/ui/Screen';
 import { useFoodLibrary } from '../../hooks/useFoodLibrary';
 import { nutritionApi } from '../../services/api/endpoints';
 import { toApiError } from '../../services/api/errors';
-import { useMealDraftStore } from '../../stores/mealDraftStore';
+import {
+  countDraftFoods,
+  draftFoodKey,
+  useMealDraftStore,
+} from '../../stores/mealDraftStore';
 import {
   radius,
   typography,
@@ -82,7 +86,8 @@ const makeStyles = ({ spacing, colors }: ThemeShape) =>
  * corrections to the day's history.
  *
  * The count beside each row is the number of helpings already on the meal, so
- * a user who taps twice can see that they did.
+ * a user who taps twice can see that they did — and take the extra one back
+ * with the minus beside it, here, rather than on the Add Meal screen's list.
  */
 export const FoodLibraryScreen = () => {
   const styles = useThemedStyles(makeStyles);
@@ -98,22 +103,23 @@ export const FoodLibraryScreen = () => {
   const foods = useMealDraftStore(s => s.foods);
   const addToMeal = useMealDraftStore(s => s.add);
   const addCustomToMeal = useMealDraftStore(s => s.addCustom);
+  const removeOneFromMeal = useMealDraftStore(s => s.removeOne);
 
   /** How many helpings of each food are on the meal, by name and portion. */
-  const addedCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const food of foods) {
-      const key = `${food.name}|${food.portion}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  }, [foods]);
+  const addedCounts = useMemo(() => countDraftFoods(foods), [foods]);
 
   const onAdd = useCallback(
     (item: FoodItem) => {
       addToMeal(item);
     },
     [addToMeal],
+  );
+
+  const onRemove = useCallback(
+    (item: FoodItem) => {
+      removeOneFromMeal(item);
+    },
+    [removeOneFromMeal],
   );
 
   const openCustom = useCallback(() => setCustomOpen(true), []);
@@ -156,12 +162,13 @@ export const FoodLibraryScreen = () => {
       <View style={styles.row}>
         <FoodLibraryRow
           item={item}
-          added={addedCounts.get(`${item.name}|${item.portion}`) ?? 0}
+          added={addedCounts.get(draftFoodKey(item)) ?? 0}
           onAdd={onAdd}
+          onRemove={onRemove}
         />
       </View>
     ),
-    [addedCounts, onAdd, styles.row],
+    [addedCounts, onAdd, onRemove, styles.row],
   );
 
   const keyExtractor = useCallback((item: FoodItem) => item.id, []);
