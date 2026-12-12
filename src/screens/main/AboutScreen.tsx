@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import {
+  Camera,
   ChevronRight,
   CircleCheck,
   ExternalLink,
@@ -65,6 +66,9 @@ const LINKS: {
   { key: 'privacy', label: 'Privacy policy', icon: ShieldCheck },
   { key: 'terms', label: 'Terms of use', icon: FileText },
   { key: 'licenses', label: 'Open-source licences', icon: Scale },
+  // Who took the food and product photos that are not ours (D-142): their
+  // licences ask for the credit, and this is where the app gives it.
+  { key: 'photoCredits', label: 'Photo credits', icon: Camera },
   { key: 'website', label: 'Website', icon: ExternalLink },
 ];
 
@@ -340,11 +344,11 @@ export const AboutScreen = () => {
                 <AppText variant="label" color="textSecondary">
                   Legal
                 </AppText>
-                {LINKS.map((link, index) => (
+                {LINKS.filter(link => about.links[link.key]).map((link, index) => (
                   <React.Fragment key={link.key}>
                     {index > 0 ? <Divider /> : null}
                     <Pressable
-                      onPress={open(about.links[link.key])}
+                      onPress={open(about.links[link.key] ?? '')}
                       feedback="opacity"
                       accessibilityRole="link"
                       accessibilityLabel={link.label}

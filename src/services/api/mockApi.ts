@@ -7016,6 +7016,7 @@ export const mockAppApi: AppApi = {
         privacy: 'https://vokve.com/privacy',
         terms: 'https://vokve.com/terms',
         licenses: 'https://vokve.com/licenses',
+        photoCredits: 'https://vokve.com/photo-credits',
         website: 'https://vokve.com',
       },
       supportEmail: 'support@vokve.com',

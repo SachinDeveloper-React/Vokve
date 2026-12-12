@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { Text as RNText } from 'react-native';
+import { Linking, Text as RNText } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { textOf } from './helpers/text';
@@ -1304,6 +1304,22 @@ describe('AboutScreen', () => {
     expect(text).toContain('support@vokve.com');
     // The website row names the address the server gives, not one the app shipped with.
     expect(text).toContain('vokve.com');
+  });
+
+  test('shows Photo credits only when the server names the page (D-142)', async () => {
+    // A server from before the page: no row rather than a row that opens nothing.
+    expect(allText(await render(<AboutScreen />))).not.toContain('Photo credits');
+
+    appApi.about.mockResolvedValue({
+      ...ABOUT,
+      links: { ...ABOUT.links, photoCredits: 'https://vokve.com/photo-credits' },
+    });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const tree = await render(<AboutScreen />);
+    expect(allText(tree)).toContain('Photo credits');
+    await press(tree, 'Photo credits');
+    expect(openURL).toHaveBeenCalledWith('https://vokve.com/photo-credits');
+    openURL.mockRestore();
   });
 
   test('the website row follows the server when the address changes', async () => {

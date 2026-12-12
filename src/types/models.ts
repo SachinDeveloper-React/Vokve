@@ -3122,6 +3122,11 @@ export const appAboutSchema = z.object({
     privacy: z.string(),
     terms: z.string(),
     licenses: z.string(),
+    /**
+     * The website's Photo credits page (D-142). Optional: a server from
+     * before it does not send one, and the row is simply not shown.
+     */
+    photoCredits: z.string().optional(),
     website: z.string(),
   }),
   supportEmail: z.string(),
