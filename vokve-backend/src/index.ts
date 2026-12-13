@@ -3,7 +3,8 @@ import { createApp } from './app.js';
 import { devRoutesEnabled, env, isProduction } from './config/env.js';
 import { connectMongo, disconnectMongo } from './db/mongo.js';
 import { getKV } from './db/redis.js';
-import { startScheduler } from './jobs/scheduler.js';
+import { closeCronQueue, cronQueueConfigured, prepareSchedules } from './jobs/queue.js';
+import { flushCounters, startCounterFlush } from './lib/counters.js';
 import { logger, logListening } from './lib/logger.js';
 import { isAppleRevocationConfigured } from './lib/appleTokens.js';
 import { alertChannels } from './lib/alerts.js';
@@ -46,6 +47,7 @@ async function main() {
       Environment: env.NODE_ENV,
       MongoDB: mongoose.connection.name,
       Redis: env.REDIS_URL ? hostOf(env.REDIS_URL) : 'in-memory (no REDIS_URL)',
+      Jobs: cronQueueConfigured() ? 'BullMQ (worker separate)' : 'OFF — no REDIS_URL',
       Push: push ? 'FCM' : 'off',
       'Play Integrity': integrity ? 'on' : 'off',
       Payments: env.PAYMENT_PROVIDER,
@@ -96,12 +98,20 @@ async function main() {
     // (RULES P20): when the SMTP account stops, its alarm stops with it.
     logger.warn('no alert channel besides email — a mail outage, the most likely one, cannot be reported. Set OPS_TELEGRAM_BOT_TOKEN + OPS_TELEGRAM_CHAT_ID or OPS_WEBHOOK_URL');
   }
-  const stopScheduler = startScheduler();
+  // The API runs no jobs: it seeds the built-ins and makes Redis's
+  // schedulers match them, and the worker (`npm run worker`) does the rest.
+  void prepareSchedules('api').catch(err => logger.error({ err }, 'jobs.seed_failed'));
+  // Popularity and banner counts, written in batches (D-143).
+  const stopCounters = startCounterFlush();
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'shutting down');
-    stopScheduler();
+    stopCounters();
     server.close();
+    await closeCronQueue();
+    // What was counted since the last batch, before the database goes —
+    // a deploy's reload would otherwise drop a few seconds of counts.
+    await flushCounters().catch(err => logger.error({ err }, 'counters.flush_failed'));
     await getKV().quit();
     await disconnectMongo();
     process.exit(0);

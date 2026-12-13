@@ -163,7 +163,7 @@ async function refreshTokens(): Promise<Refreshed> {
     ) {
       return outcome;
     }
-    await delay(config.retryBaseDelayMs * 2 ** attempt);
+    await delay(backoffMs(attempt));
   }
 }
 
@@ -217,6 +217,22 @@ async function askForRefresh(refreshToken: string): Promise<Refreshed> {
 
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * How long to wait before retry number `attempt + 1`: the exponential step,
+ * half of it fixed and half of it random ("equal jitter").
+ *
+ * The random half is for the server's worst minute. When it is slow — a
+ * sale's opening, everybody tapping the same push — thousands of phones time
+ * out at nearly the same moment, and with a fixed wait they all came back at
+ * nearly the same moment too, a second wave as large as the first. Spread
+ * over the step, the retries arrive as a trickle. The fixed half keeps a
+ * retry from landing at once on a server that has just failed to answer.
+ */
+export function backoffMs(attempt: number, random: () => number = Math.random): number {
+  const step = config.retryBaseDelayMs * 2 ** attempt;
+  return step / 2 + random() * (step / 2);
 }
 
 apiClient.interceptors.response.use(
@@ -305,7 +321,7 @@ apiClient.interceptors.response.use(
       const attempt = original._retryCount ?? 0;
       if (attempt < config.maxRetries) {
         original._retryCount = attempt + 1;
-        await delay(config.retryBaseDelayMs * 2 ** attempt);
+        await delay(backoffMs(attempt));
         return apiClient(original);
       }
     }
