@@ -9,6 +9,7 @@ import { Icon } from '../../components/media/Icon';
 import { Pressable } from '../../components/form/Pressable';
 import { LeaderboardEntryRow } from '../../components/leaderboard/LeaderboardEntryRow';
 import { MyPlaceCard } from '../../components/leaderboard/MyPlaceCard';
+import { useMemberSafety } from '../../components/safety/useMemberSafety';
 import { AppText } from '../../components/ui/AppText';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -18,6 +19,7 @@ import { useLeaderboardBoard } from '../../hooks/useLeaderboard';
 import { syncStepsNow } from '../../services/steps';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import { formatDateRange } from '../../utils/date';
+import type { LeaderboardEntry } from '../../types/models';
 import { formatGrouped } from '../../utils/format';
 
 const makeStyles = ({ spacing }: ThemeShape) =>
@@ -78,6 +80,20 @@ export const LeaderboardBoardScreen = () => {
     navigation.navigate('LeaderboardRewards');
   }, [navigation]);
 
+  // Report or block somebody on the board (D-144); a block reads it again.
+  const safety = useMemberSafety({ onBlocked: reload });
+  const { open: openSafety } = safety;
+  const onPressEntry = useCallback(
+    (entry: LeaderboardEntry) =>
+      openSafety({
+        kind: 'member',
+        id: entry.id,
+        name: entry.name,
+        where: 'leaderboard',
+      }),
+    [openSafety],
+  );
+
   const entries = board.data?.entries ?? [];
   const ranked = board.data?.ranked ?? 0;
   const beyond = Math.max(0, ranked - entries.length);
@@ -137,7 +153,10 @@ export const LeaderboardBoardScreen = () => {
                     {entries.map((entry, index) => (
                       <Fragment key={entry.id}>
                         {index > 0 ? <Divider /> : null}
-                        <LeaderboardEntryRow entry={entry} />
+                        <LeaderboardEntryRow
+                          entry={entry}
+                          onPress={onPressEntry}
+                        />
                       </Fragment>
                     ))}
                   </VStack>
@@ -174,6 +193,7 @@ export const LeaderboardBoardScreen = () => {
           </>
         )}
       </ScrollView>
+      {safety.element}
     </Screen>
   );
 };

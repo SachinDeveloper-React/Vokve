@@ -138,9 +138,16 @@ jest.mock('../src/services/api/endpoints', () => ({
   },
   authApi: { stepUp: jest.fn(), signOut: jest.fn() },
   appApi: { about: jest.fn() },
+  accountApi: {
+    block: jest.fn(),
+    blocks: jest.fn(),
+    unblock: jest.fn(),
+    reportMember: jest.fn(),
+  },
 }));
 
 const {
+  accountApi,
   appApi,
   shopApi,
   cartApi,
@@ -150,6 +157,7 @@ const {
   walletApi,
   addressApi,
 } = jest.requireMock('../src/services/api/endpoints') as {
+  accountApi: { block: jest.Mock };
   shopApi: {
     item: jest.Mock;
     items: jest.Mock;
@@ -2308,5 +2316,64 @@ describe('ReviewsScreen: reporting a review (D-140)', () => {
     expect(text).not.toContain('Rubbish, a total waste of coins.');
     expect(text).toContain('The strap broke on day two.');
     expect(text).toContain('Thanks for telling us');
+  });
+
+  test("anybody else's writer can be blocked, and the list is read again without them (D-144)", async () => {
+    mockRouteParams = { itemId: 'cap' };
+    const theirs = review('rev_1', 'Ravi', 'Rubbish, a total waste of coins.', false);
+    const own = review('rev_2', 'Asha', 'The strap broke on day two.', true);
+    shopApi.reviews.mockResolvedValue({
+      ...EMPTY_REVIEWS,
+      data: [theirs, own],
+      mine: own,
+      summary: { average: 1, count: 2, histogram: [2, 0, 0, 0, 0] },
+      photos: [],
+      photoCount: 0,
+    });
+    accountApi.block.mockReset().mockResolvedValue({
+      id: 'blk_1',
+      name: 'Ravi K.',
+      avatarUrl: null,
+      blockedAt: '2026-12-14T10:00:00.000Z',
+    });
+    const tree = await render(<ReviewsScreen />);
+    // Their own review carries no Block.
+    expect(
+      tree.root.findAll(n => n.props?.accessibilityLabel === 'Block Asha'),
+    ).toHaveLength(0);
+
+    await press(tree, 'Block Ravi');
+    expect(allText(tree)).toContain('Block Ravi?');
+    // Nothing is sent until the member confirms.
+    expect(accountApi.block).not.toHaveBeenCalled();
+
+    // Read again: the server no longer sends Ravi's.
+    shopApi.reviews.mockResolvedValue({
+      ...EMPTY_REVIEWS,
+      data: [own],
+      mine: own,
+      summary: { average: 1, count: 2, histogram: [2, 0, 0, 0, 0] },
+      photos: [],
+      photoCount: 0,
+    });
+    const reads = shopApi.reviews.mock.calls.length;
+    // The sheet's own "Block Ravi", not the card's.
+    const confirm = tree.root
+      .findAll(
+        n =>
+          n.props?.accessibilityLabel === 'Block Ravi' &&
+          typeof n.props.onPress === 'function',
+      )
+      .at(-1)!;
+    await ReactTestRenderer.act(async () => {
+      confirm.props.onPress();
+    });
+    await settle();
+
+    expect(accountApi.block).toHaveBeenCalledWith({ kind: 'review', id: 'rev_1' });
+    expect(shopApi.reviews.mock.calls.length).toBeGreaterThan(reads);
+    const text = allText(tree);
+    expect(text).not.toContain('Rubbish, a total waste of coins.');
+    expect(text).toContain('Ravi is blocked');
   });
 });

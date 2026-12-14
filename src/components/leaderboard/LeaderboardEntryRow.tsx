@@ -5,6 +5,7 @@ import { useTheme } from '../../theme';
 import { moderateScale } from '../../theme/responsive';
 import type { LeaderboardEntry } from '../../types/models';
 import { formatCoins, formatGrouped } from '../../utils/format';
+import { Pressable } from '../form/Pressable';
 import { HStack, VStack } from '../layout/Stack';
 import { Avatar } from '../media/Avatar';
 import { AppText } from '../ui/AppText';
@@ -31,6 +32,11 @@ function rankTint(rank: number): RankTint {
 
 interface Props {
   entry: LeaderboardEntry;
+  /**
+   * Report or block them (D-144). Offered on somebody else's row, never the
+   * reader's own or one they have already blocked.
+   */
+  onPress?: (entry: LeaderboardEntry) => void;
 }
 
 /**
@@ -40,20 +46,23 @@ interface Props {
  * the right — because they answer different questions: the column is how the
  * list is ordered, the pill is which reward tier that place falls in.
  */
-export const LeaderboardEntryRow = memo(({ entry }: Props) => {
+export const LeaderboardEntryRow = memo(({ entry, onPress }: Props) => {
   const { colors } = useTheme();
+  const label = `Rank ${entry.rank}, ${entry.name}${
+    entry.isCurrentUser ? ' (you)' : ''
+  }, ${entry.location}, ${formatGrouped(entry.score)} points, ${formatCoins(
+    entry.coins,
+  )} coins${entry.perk ? ` plus ${entry.perk}` : ''}`;
+  const pressable =
+    Boolean(onPress) && !entry.isCurrentUser && !entry.blocked;
 
-  return (
+  const row = (
     <HStack
       align="center"
       gap="sm"
       py="sm"
-      accessible
-      accessibilityLabel={`Rank ${entry.rank}, ${entry.name}${
-        entry.isCurrentUser ? ' (you)' : ''
-      }, ${entry.location}, ${formatGrouped(entry.score)} points, ${formatCoins(
-        entry.coins,
-      )} coins${entry.perk ? ` plus ${entry.perk}` : ''}`}
+      accessible={!pressable}
+      accessibilityLabel={pressable ? undefined : label}
     >
       <AppText
         variant="bodyStrong"
@@ -84,6 +93,19 @@ export const LeaderboardEntryRow = memo(({ entry }: Props) => {
 
       <Chip label={`Rank ${entry.rank}`} tint={colors.success} />
     </HStack>
+  );
+
+  if (!pressable) return row;
+  return (
+    <Pressable
+      onPress={() => onPress?.(entry)}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Report or block this member"
+    >
+      {row}
+    </Pressable>
   );
 });
 

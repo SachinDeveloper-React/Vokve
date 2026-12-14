@@ -332,6 +332,8 @@ export type RootStackParamList = {
   VerifyPhone: { reason?: 'redeem' } | undefined;
   /** The data choices, plus the export and the account deletion. */
   Privacy: undefined;
+  /** The members the reader has blocked, to unblock (D-144). */
+  BlockedMembers: undefined;
   /** The help centre's front page: its rows, its search, the way to a human. */
   HelpSupport: undefined;
   /**

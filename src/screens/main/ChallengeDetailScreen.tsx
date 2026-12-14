@@ -20,6 +20,7 @@ import {
   type ChallengeDetailTab,
 } from '../../components/challenges';
 import { AppleNotSponsorNote } from '../../components/leaderboard/AppleNotSponsorNote';
+import { useMemberSafety } from '../../components/safety/useMemberSafety';
 import { Icon } from '../../components/media/Icon';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
@@ -30,7 +31,7 @@ import { useCountdown } from '../../hooks/useCountdown';
 import { useChallengeDetail } from '../../hooks/useChallenges';
 import { syncStepsNow } from '../../services/steps';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
-import type { ChallengeCta } from '../../types/models';
+import type { ChallengeCta, ChallengeParticipant } from '../../types/models';
 import type { RootStackScreenProps } from '../../types/navigation';
 import { formatDateRange, todayIso } from '../../utils/date';
 
@@ -83,6 +84,19 @@ export const ChallengeDetailScreen = () => {
 
   const [tab, setTab] = useState<ChallengeDetailTab>('about');
   const detail = useChallengeDetail(params.id, date);
+  // Report or block somebody on the board (D-144); a block reads it again.
+  const safety = useMemberSafety({ onBlocked: detail.reload });
+  const { open: openSafety } = safety;
+  const onPressParticipant = useCallback(
+    (participant: ChallengeParticipant) =>
+      openSafety({
+        kind: 'member',
+        id: participant.id,
+        name: participant.name,
+        where: 'challenge',
+      }),
+    [openSafety],
+  );
 
   // Seconds to the deadline, re-read from it rather than counted down from a
   // number the server sent. Null once it has passed, which is what takes the
@@ -205,13 +219,20 @@ export const ChallengeDetailScreen = () => {
             />
           </>
         ) : tab === 'leaderboard' ? (
-          <ChallengeStandingsCard detail={detail.data} />
+          <ChallengeStandingsCard
+            detail={detail.data}
+            onPressParticipant={onPressParticipant}
+          />
         ) : (
-          <ChallengeParticipantsCard detail={detail.data} />
+          <ChallengeParticipantsCard
+            detail={detail.data}
+            onPressParticipant={onPressParticipant}
+          />
         )}
 
         <AppleNotSponsorNote />
       </ScrollView>
+      {safety.element}
 
       <View style={[styles.bar, { paddingBottom: tabBarSpace }]}>
         {cta.action === 'none' ? (

@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import type { ChallengeDetail } from '../../types/models';
+import type { ChallengeDetail, ChallengeParticipant } from '../../types/models';
 import { Divider } from '../layout/Divider';
 import { VStack } from '../layout/Stack';
 import { AppText } from '../ui/AppText';
@@ -9,6 +9,8 @@ import { ChallengeParticipantRow } from './ChallengeParticipantRow';
 
 interface Props {
   detail: ChallengeDetail;
+  /** Report or block somebody on the board (D-144). */
+  onPressParticipant?: (participant: ChallengeParticipant) => void;
 }
 
 /**
@@ -23,7 +25,7 @@ interface Props {
  * so a member outside the top twenty still learns where they stand instead of
  * reading twenty names that are not theirs.
  */
-export const ChallengeStandingsCard = memo(({ detail }: Props) => {
+export const ChallengeStandingsCard = memo(({ detail, onPressParticipant }: Props) => {
   const { standings, me, challenge, ranked } = detail;
   const listed = standings.some(participant => participant.isCurrentUser);
 
@@ -49,6 +51,7 @@ export const ChallengeStandingsCard = memo(({ detail }: Props) => {
               participant={participant}
               metric={challenge.metric}
               goal={challenge.goal}
+              onPress={onPressParticipant}
             />
           ))
         )}
@@ -60,6 +63,7 @@ export const ChallengeStandingsCard = memo(({ detail }: Props) => {
               participant={me}
               metric={challenge.metric}
               goal={challenge.goal}
+              onPress={onPressParticipant}
             />
           </>
         ) : null}

@@ -12,6 +12,7 @@ import { ShopSectionHeader } from '../shop/ShopSectionHeader';
 import { AppText } from '../ui/AppText';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { useMemberSafety } from '../safety/useMemberSafety';
 import { QuestionCard } from './QuestionCard';
 
 interface Props {
@@ -63,6 +64,18 @@ export const ProductQuestionsSection = memo(({ item, title, shown }: Props) => {
     },
     [remove, toast],
   );
+  // Report or block the asker (D-144); a block takes their questions off.
+  const safety = useMemberSafety({ onBlocked: refresh });
+  const { open: openSafety } = safety;
+  const onMore = useCallback(
+    (question: ShopQuestion) =>
+      openSafety({
+        kind: 'question',
+        id: question.id,
+        name: question.authorName,
+      }),
+    [openSafety],
+  );
 
   const mine = questions.questions.filter(
     row => row.mine && row.status !== 'answered',
@@ -102,8 +115,10 @@ export const ProductQuestionsSection = memo(({ item, title, shown }: Props) => {
           key={question.id}
           question={question}
           onDelete={question.mine ? onDelete : undefined}
+          onMore={onMore}
         />
       ))}
+      {safety.element}
 
       <HStack gap="sm">
         <View style={half}>

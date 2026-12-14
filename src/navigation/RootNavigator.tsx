@@ -49,6 +49,7 @@ import { ContactUsScreen } from '../screens/main/ContactUsScreen';
 import { ReportIssueScreen } from '../screens/main/ReportIssueScreen';
 import { AppGuideScreen } from '../screens/main/AppGuideScreen';
 import { PrivacyScreen } from '../screens/main/PrivacyScreen';
+import { BlockedMembersScreen } from '../screens/main/BlockedMembersScreen';
 import { ProductAllDetailsScreen } from '../screens/main/ProductAllDetailsScreen';
 import { ProductDetailScreen } from '../screens/main/ProductDetailScreen';
 import { ProductQuestionsScreen } from '../screens/main/ProductQuestionsScreen';
@@ -541,6 +542,11 @@ export const RootNavigator = () => {
                   <Stack.Screen
                     name="Privacy"
                     component={PrivacyScreen}
+                    options={{ animation: 'slide_from_right' }}
+                  />
+                  <Stack.Screen
+                    name="BlockedMembers"
+                    component={BlockedMembersScreen}
                     options={{ animation: 'slide_from_right' }}
                   />
                   <Stack.Screen

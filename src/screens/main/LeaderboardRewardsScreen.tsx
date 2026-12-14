@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { AppleNotSponsorNote } from '../../components/leaderboard/AppleNotSponsorNote';
+import { useMemberSafety } from '../../components/safety/useMemberSafety';
 import { BestRankingsCard } from '../../components/leaderboard/BestRankingsCard';
 import { CurrentLeaderboardCard } from '../../components/leaderboard/CurrentLeaderboardCard';
 import { LeaderboardHeader } from '../../components/leaderboard/LeaderboardHeader';
@@ -25,6 +26,7 @@ import {
 } from '../../hooks/useLeaderboard';
 import { useCoinBalance } from '../../stores/coinsStore';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
+import type { LeaderboardEntry } from '../../types/models';
 import type { RootStackScreenProps } from '../../types/navigation';
 
 const makeStyles = ({ spacing }: ThemeShape) =>
@@ -85,6 +87,19 @@ export const LeaderboardRewardsScreen = () => {
   // A pull asks all three again; each card shows its own answer as it lands.
   const { reload: reloadRules } = rules;
   const { reload: reloadBoard } = board;
+  // Report or block somebody on the board (D-144); a block reads it again.
+  const safety = useMemberSafety({ onBlocked: reloadBoard });
+  const { open: openSafety } = safety;
+  const onPressEntry = useCallback(
+    (entry: LeaderboardEntry) =>
+      openSafety({
+        kind: 'member',
+        id: entry.id,
+        name: entry.name,
+        where: 'leaderboard',
+      }),
+    [openSafety],
+  );
   const { reload: reloadHistory } = history;
   const onRefresh = useCallback(() => {
     reloadRules();
@@ -145,6 +160,7 @@ export const LeaderboardRewardsScreen = () => {
                 entries={top}
                 me={board.data.me}
                 onPressViewFull={onViewFullBoard}
+                onPressEntry={onPressEntry}
               />
             ) : (
               <LoadState
@@ -187,6 +203,7 @@ export const LeaderboardRewardsScreen = () => {
 
         <AppleNotSponsorNote />
       </ScrollView>
+      {safety.element}
     </Screen>
   );
 };

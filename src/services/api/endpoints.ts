@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   accountDeletionSchema,
+  blockedMemberSchema,
   signInMethodsSchema,
   achievementDetailSchema,
   achievementSchema,
@@ -723,6 +724,18 @@ const realAccountApi: AccountApi = {
     ),
   cancelDeletion: () =>
     request(accountDeletionSchema, client => client.delete('/me/deletion')),
+  blocks: () =>
+    request(z.object({ data: z.array(blockedMemberSchema) }), client =>
+      client.get('/me/blocks'),
+    ).then(page => page.data),
+  block: target =>
+    request(blockedMemberSchema, client => client.post('/me/blocks', target)),
+  unblock: blockId =>
+    request(okSchema, client =>
+      client.delete(`/me/blocks/${encodeURIComponent(blockId)}`),
+    ),
+  reportMember: input =>
+    request(okSchema, client => client.post('/me/reports', input)),
 };
 
 const realSupportApi: SupportApi = {
@@ -1451,6 +1464,11 @@ export const accountApi: AccountApi = {
   scheduleDeletion: input =>
     pick('mockAccountApi', realAccountApi).scheduleDeletion(input),
   cancelDeletion: () => pick('mockAccountApi', realAccountApi).cancelDeletion(),
+  blocks: () => pick('mockAccountApi', realAccountApi).blocks(),
+  block: target => pick('mockAccountApi', realAccountApi).block(target),
+  unblock: blockId => pick('mockAccountApi', realAccountApi).unblock(blockId),
+  reportMember: input =>
+    pick('mockAccountApi', realAccountApi).reportMember(input),
 };
 
 export const supportApi: SupportApi = {

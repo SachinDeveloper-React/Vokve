@@ -6,6 +6,7 @@ import { useToast } from '../../components/feedback/Toast';
 import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { VStack } from '../../components/layout/Stack';
 import { QuestionCard } from '../../components/product/QuestionCard';
+import { useMemberSafety } from '../../components/safety/useMemberSafety';
 import { AppText } from '../../components/ui/AppText';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -80,16 +81,30 @@ export const ProductQuestionsScreen = () => {
     [remove, toast],
   );
 
+  // Report or block the asker (D-144); a block takes their questions off.
+  const safety = useMemberSafety({ onBlocked: refresh });
+  const { open: openSafety } = safety;
+  const onMore = useCallback(
+    (question: ShopQuestion) =>
+      openSafety({
+        kind: 'question',
+        id: question.id,
+        name: question.authorName,
+      }),
+    [openSafety],
+  );
+
   const renderItem = useCallback<ListRenderItem<ShopQuestion>>(
     ({ item: question }) => (
       <View style={styles.row}>
         <QuestionCard
           question={question}
           onDelete={question.mine ? onDelete : undefined}
+          onMore={onMore}
         />
       </View>
     ),
-    [onDelete, styles.row],
+    [onDelete, onMore, styles.row],
   );
 
   const header = useMemo(
@@ -182,6 +197,7 @@ export const ProductQuestionsScreen = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       />
+      {safety.element}
     </Screen>
   );
 };

@@ -16,6 +16,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { textOf } from './helpers/text';
 import { ChallengeDetailScreen } from '../src/screens/main/ChallengeDetailScreen';
+import { ToastProvider } from '../src/components/feedback/Toast';
 import { ThemeProvider } from '../src/theme';
 import { challengeDetailSchema, type ChallengeDetail } from '../src/types/models';
 import { clearServerReads } from '../src/hooks/useServerRead';
@@ -160,7 +161,9 @@ const render = async ({ wait = true } = {}) => {
     tree = ReactTestRenderer.create(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
-          <ChallengeDetailScreen />
+          <ToastProvider>
+            <ChallengeDetailScreen />
+          </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>,
     );

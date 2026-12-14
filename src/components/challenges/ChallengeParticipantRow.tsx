@@ -4,6 +4,7 @@ import type { ThemeColors } from '../../constants/colors';
 import { useTheme } from '../../theme';
 import { moderateScale } from '../../theme/responsive';
 import type { ChallengeMetric, ChallengeParticipant } from '../../types/models';
+import { Pressable } from '../form/Pressable';
 import { HStack, VStack } from '../layout/Stack';
 import { Avatar } from '../media/Avatar';
 import { AppText } from '../ui/AppText';
@@ -37,28 +38,36 @@ interface Props {
    * shape down the column of figures, and a second one repeats it.
    */
   variant?: 'ranking' | 'roster';
+  /**
+   * Report or block them (D-144). Offered on somebody else's row, never the
+   * reader's own or one they have already blocked.
+   */
+  onPress?: (participant: ChallengeParticipant) => void;
 }
 
 /** One member's place in a challenge, in the challenge's own metric. */
 export const ChallengeParticipantRow = memo(
-  ({ participant, metric, goal, variant = 'ranking' }: Props) => {
+  ({ participant, metric, goal, variant = 'ranking', onPress }: Props) => {
     const { colors } = useTheme();
     const tint = colors[METRIC_STYLE[metric].tint];
     const name = participant.isCurrentUser
       ? `${participant.name} (you)`
       : participant.name;
+    const label = `Rank ${participant.rank}, ${name}, ${formatProgress(
+      participant.progress,
+      goal,
+      metric,
+    )}${participant.completed ? ', completed' : ''}`;
+    const pressable =
+      Boolean(onPress) && !participant.isCurrentUser && !participant.blocked;
 
-    return (
+    const row = (
       <HStack
         align="center"
         gap="sm"
         py="sm"
-        accessible
-        accessibilityLabel={`Rank ${participant.rank}, ${name}, ${formatProgress(
-          participant.progress,
-          goal,
-          metric,
-        )}${participant.completed ? ', completed' : ''}`}
+        accessible={!pressable}
+        accessibilityLabel={pressable ? undefined : label}
       >
         <AppText
           variant="bodyStrong"
@@ -89,6 +98,19 @@ export const ChallengeParticipantRow = memo(
           <Chip label="Done" tint={colors.success} />
         ) : null}
       </HStack>
+    );
+
+    if (!pressable) return row;
+    return (
+      <Pressable
+        onPress={() => onPress?.(participant)}
+        feedback="opacity"
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint="Report or block this member"
+      >
+        {row}
+      </Pressable>
     );
   },
 );

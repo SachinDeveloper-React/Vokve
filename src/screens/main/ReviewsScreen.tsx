@@ -6,6 +6,7 @@ import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { Pressable } from '../../components/form/Pressable';
 import { HStack, VStack } from '../../components/layout/Stack';
 import { RatingStars } from '../../components/shop/RatingStars';
+import { useMemberSafety } from '../../components/safety/useMemberSafety';
 import { ReportReviewSheet } from '../../components/shop/ReportReviewSheet';
 import { ReviewCard } from '../../components/shop/ReviewCard';
 import { ReviewPhotoStrip } from '../../components/shop/ReviewPhotoStrip';
@@ -70,6 +71,15 @@ export const ReviewsScreen = () => {
   const onEdit = useCallback((_review: Review) => onWrite(), [onWrite]);
   const [reporting, setReporting] = useState<Review | null>(null);
   const closeReport = useCallback(() => setReporting(null), []);
+  // Blocking the writer (D-144) takes all of theirs off: read the list again.
+  const { refresh } = reviews;
+  const safety = useMemberSafety({ onBlocked: refresh });
+  const { block } = safety;
+  const onBlock = useCallback(
+    (review: Review) =>
+      block({ kind: 'review', id: review.id, name: review.authorName }),
+    [block],
+  );
 
   const renderItem = useCallback<ListRenderItem<Review>>(
     ({ item: review }) => (
@@ -79,10 +89,11 @@ export const ReviewsScreen = () => {
           itemTitle={item?.title}
           onEdit={onEdit}
           onReport={setReporting}
+          onBlock={onBlock}
         />
       </View>
     ),
-    [item?.title, onEdit, styles.row],
+    [item?.title, onBlock, onEdit, styles.row],
   );
   const keyExtractor = useCallback((review: Review) => review.id, []);
 
@@ -264,6 +275,7 @@ export const ReviewsScreen = () => {
         onClose={closeReport}
         onReported={reviews.remove}
       />
+      {safety.element}
     </Screen>
   );
 };

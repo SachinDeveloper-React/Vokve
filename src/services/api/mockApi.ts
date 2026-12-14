@@ -132,6 +132,7 @@ import {
   type StreakHistoryPage,
   type StreakSummary,
   type AppliedCoupon,
+  type BlockedMember,
   type DeliveryPreferences,
   type User,
   type UserSettings,
@@ -6800,7 +6801,39 @@ export const mockAccountApi: AccountApi = {
       confirmWith: mockConfirmWith(),
     };
   },
+  async blocks() {
+    await delay();
+    return mockBlocks.map(row => row.member);
+  },
+  async block({ kind, id }) {
+    await delay();
+    // The mock has no accounts behind its reviews and questions, so what was
+    // shown stands in for who wrote it.
+    const key = `${kind}:${id}`;
+    const known = mockBlocks.find(row => row.key === key);
+    if (known) return known.member;
+    const member: BlockedMember = {
+      id: `blk_${Date.now().toString(36)}`,
+      name: 'VOKVE member',
+      avatarUrl: null,
+      blockedAt: new Date().toISOString(),
+    };
+    mockBlocks = [{ key, member }, ...mockBlocks];
+    return member;
+  },
+  async unblock(blockId) {
+    await delay();
+    mockBlocks = mockBlocks.filter(row => row.member.id !== blockId);
+    return { ok: true };
+  },
+  async reportMember() {
+    await delay();
+    return { ok: true };
+  },
 };
+
+/** Who the mock reader has blocked (D-144), with what they were blocked from. */
+let mockBlocks: { key: string; member: BlockedMember }[] = [];
 
 export const mockSupportApi: SupportApi = {
   async home() {

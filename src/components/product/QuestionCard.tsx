@@ -1,6 +1,6 @@
 import React, { memo, useCallback } from 'react';
 import { StyleSheet } from 'react-native';
-import { Trash2 } from 'lucide-react-native';
+import { Ellipsis, Trash2 } from 'lucide-react-native';
 import { useTheme, useThemedStyles, type ThemeShape } from '../../theme';
 import type { ShopQuestion } from '../../types/models';
 import { withAlpha } from '../../utils/color';
@@ -15,6 +15,8 @@ interface Props {
   question: ShopQuestion;
   /** Offered on the reader's own question. */
   onDelete?: (question: ShopQuestion) => void;
+  /** Report or block, offered on a member's question that isn't the reader's (D-144). */
+  onMore?: (question: ShopQuestion) => void;
 }
 
 const makeStyles = ({ colors, spacing, radius }: ThemeShape) =>
@@ -41,12 +43,16 @@ const makeStyles = ({ colors, spacing, radius }: ThemeShape) =>
 /**
  * One question and its answer: "Q" and "A", who answered and when. The
  * reader's own carries where it stands — waiting for the team, or not
- * published — and a way to take it down.
+ * published — and a way to take it down. Another member's carries a "…"
+ * to report it or block them (D-144); the team's own Q&As carry nothing.
  */
-export const QuestionCard = memo(({ question, onDelete }: Props) => {
+export const QuestionCard = memo(({ question, onDelete, onMore }: Props) => {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   const remove = useCallback(() => onDelete?.(question), [onDelete, question]);
+  const more = useCallback(() => onMore?.(question), [onMore, question]);
+  const canReport =
+    Boolean(onMore) && !question.mine && question.byMember !== false;
   const waiting = question.status === 'pending';
   const refused = question.status === 'rejected';
 
@@ -82,6 +88,17 @@ export const QuestionCard = memo(({ question, onDelete }: Props) => {
               accessibilityLabel="Delete my question"
             >
               <Icon as={Trash2} size="sm" color="textTertiary" />
+            </Pressable>
+          ) : null}
+          {canReport ? (
+            <Pressable
+              onPress={more}
+              feedback="opacity"
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Report or block ${question.authorName}`}
+            >
+              <Icon as={Ellipsis} size="sm" color="textTertiary" />
             </Pressable>
           ) : null}
         </HStack>

@@ -10,6 +10,7 @@ import { HStack, VStack } from '../layout/Stack';
 import { Icon } from '../media/Icon';
 import { RatingStars } from '../shop/RatingStars';
 import { ReportReviewSheet } from '../shop/ReportReviewSheet';
+import { useMemberSafety } from '../safety/useMemberSafety';
 import { ReviewCard } from '../shop/ReviewCard';
 import { ReviewPhotoStrip } from '../shop/ReviewPhotoStrip';
 import { ShopSectionHeader } from '../shop/ShopSectionHeader';
@@ -76,6 +77,14 @@ export const ProductReviewsSection = memo(({ item, title, shown }: Props) => {
   const closeReport = useCallback(() => setReporting(null), []);
   // Read again rather than only dropping it, so the next best review takes its place.
   const onReported = useCallback(() => refresh(), [refresh]);
+  // Blocking the writer (D-144) takes every review of theirs off, so read again too.
+  const safety = useMemberSafety({ onBlocked: onReported });
+  const { block } = safety;
+  const onBlock = useCallback(
+    (review: Review) =>
+      block({ kind: 'review', id: review.id, name: review.authorName }),
+    [block],
+  );
 
   const summary = reviews.summary ?? {
     average: item.rating.average,
@@ -176,6 +185,7 @@ export const ProductReviewsSection = memo(({ item, title, shown }: Props) => {
           itemTitle={item.title}
           onEdit={review.mine ? onWrite : undefined}
           onReport={setReporting}
+          onBlock={onBlock}
         />
       ))}
 
@@ -185,6 +195,7 @@ export const ProductReviewsSection = memo(({ item, title, shown }: Props) => {
         onClose={closeReport}
         onReported={onReported}
       />
+      {safety.element}
 
       <HStack gap="sm">
         <View style={half}>

@@ -2,6 +2,9 @@ import type {
   Achievement,
   AchievementDetail,
   AccountDeletion,
+  BlockedMember,
+  BlockTargetKind,
+  MemberReportReason,
   AccountSession,
   SignInMethods,
   SignInProvider,
@@ -519,6 +522,23 @@ export interface ReviewReportInput {
   note?: string | null;
 }
 
+/** Who to block, by what the app was shown (D-144). */
+export interface BlockTarget {
+  kind: BlockTargetKind;
+  /** The review's or question's id, or the member's as a board gave it. */
+  id: string;
+}
+
+/** Reporting a member's name or photo, or a product question (D-144). */
+export interface MemberReportInput {
+  kind: 'question' | 'member';
+  id: string;
+  reason: MemberReportReason;
+  /** Where a member was seen, for the team. */
+  where?: 'leaderboard' | 'challenge';
+  note?: string | null;
+}
+
 /** One review photo on its way up: base64 without a `data:` prefix, as an avatar is sent. */
 export interface ReviewPhotoUpload {
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -878,6 +898,22 @@ export interface AccountApi {
     reason?: string;
   }): Promise<AccountDeletion>;
   cancelDeletion(): Promise<AccountDeletion>;
+  /** The members the reader has blocked (D-144), the latest first. */
+  blocks(): Promise<BlockedMember[]>;
+  /**
+   * Blocks whoever is behind a review, an answered question or a place on
+   * a board: their reviews, photos and questions leave this reader's
+   * screens, and their name and photo leave the boards. Twice is once.
+   */
+  block(target: BlockTarget): Promise<BlockedMember>;
+  /** By the block's own id, as `blocks()` gave it. */
+  unblock(blockId: string): Promise<{ ok: boolean }>;
+  /**
+   * Reports a member's name or photo, or a product question, to the team —
+   * it opens a support ticket the reader can follow. Twice while the first
+   * is open is once.
+   */
+  reportMember(input: MemberReportInput): Promise<{ ok: boolean }>;
 }
 
 export interface SupportApi {

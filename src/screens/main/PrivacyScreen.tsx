@@ -10,7 +10,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  Ban,
   ChartNoAxesColumn,
+  ChevronRight,
   Database,
   Sparkles,
   Trash2,
@@ -21,6 +23,7 @@ import { BottomSheet } from '../../components/disclosure/BottomSheet';
 import { Alert } from '../../components/feedback/Alert';
 import { useToast } from '../../components/feedback/Toast';
 import { FormInput } from '../../components/form/fields';
+import { Pressable } from '../../components/form/Pressable';
 import { Switch } from '../../components/form/Switch';
 import { HistoryHeader } from '../../components/history/HistoryHeader';
 import { Divider } from '../../components/layout/Divider';
@@ -166,6 +169,10 @@ export const PrivacyScreen = () => {
     }
     navigation.navigate('Main', { screen: 'Account' });
   }, [navigation]);
+  const onOpenBlocked = useCallback(
+    () => navigation.navigate('BlockedMembers'),
+    [navigation],
+  );
 
   const onToggle = useCallback(
     (key: keyof PrivacySettings) => async (value: boolean) => {
@@ -365,6 +372,28 @@ export const PrivacyScreen = () => {
             )}
           </VStack>
         </Card>
+
+        <Pressable
+          onPress={onOpenBlocked}
+          feedback="opacity"
+          accessibilityRole="button"
+          accessibilityLabel="Blocked members"
+          accessibilityHint="See and unblock the members you have blocked"
+        >
+          <Card radius="xl" padding="base">
+            <HStack align="center" gap="md">
+              <Icon as={Ban} size="md" tint={colors.textSecondary} />
+              <VStack flex={1} gap="xxs">
+                <AppText variant="bodyStrong">Blocked members</AppText>
+                <AppText variant="micro" color="textSecondary">
+                  People whose reviews, questions, name and photo you have
+                  hidden. Unblock them here.
+                </AppText>
+              </VStack>
+              <Icon as={ChevronRight} size="sm" color="textTertiary" />
+            </HStack>
+          </Card>
+        </Pressable>
 
         <Card radius="xl" padding="base">
           <VStack gap="md">

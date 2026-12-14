@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { useTheme } from '../../theme';
-import type { ChallengeDetail } from '../../types/models';
+import type { ChallengeDetail, ChallengeParticipant } from '../../types/models';
 import { formatCompactNumber, formatGrouped } from '../../utils/format';
 import { Divider } from '../layout/Divider';
 import { HStack, VStack } from '../layout/Stack';
@@ -30,6 +30,8 @@ Stat.displayName = 'ChallengeParticipantStat';
 
 interface Props {
   detail: ChallengeDetail;
+  /** Report or block somebody on the board (D-144). */
+  onPressParticipant?: (participant: ChallengeParticipant) => void;
 }
 
 /**
@@ -44,7 +46,7 @@ interface Props {
  * because this tab is read for how close people are, where the leaderboard tab
  * is read for who is ahead.
  */
-export const ChallengeParticipantsCard = memo(({ detail }: Props) => {
+export const ChallengeParticipantsCard = memo(({ detail, onPressParticipant }: Props) => {
   const { colors } = useTheme();
   const { challenge, joined, ranked, finished, standings } = detail;
 
@@ -82,6 +84,7 @@ export const ChallengeParticipantsCard = memo(({ detail }: Props) => {
               participant={participant}
               metric={challenge.metric}
               goal={challenge.goal}
+              onPress={onPressParticipant}
               variant="roster"
             />
           ))

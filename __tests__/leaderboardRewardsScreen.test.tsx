@@ -15,6 +15,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { textOf } from './helpers/text';
 import { LeaderboardRewardsScreen } from '../src/screens/main/LeaderboardRewardsScreen';
+import { ToastProvider } from '../src/components/feedback/Toast';
 import { ThemeProvider } from '../src/theme';
 import { useCoinsStore } from '../src/stores/coinsStore';
 import { seedLeaderboard } from '../src/constants/seedData';
@@ -107,7 +108,9 @@ const render = async ({ wait = true } = {}) => {
     tree = ReactTestRenderer.create(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
-          <LeaderboardRewardsScreen />
+          <ToastProvider>
+            <LeaderboardRewardsScreen />
+          </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>,
     );

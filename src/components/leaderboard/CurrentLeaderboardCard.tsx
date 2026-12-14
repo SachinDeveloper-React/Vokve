@@ -29,6 +29,8 @@ interface Props {
   /** The period the board covers — "This Week". */
   period?: string;
   onPressViewFull: () => void;
+  /** Report or block somebody on the board (D-144). */
+  onPressEntry?: (entry: LeaderboardEntry) => void;
 }
 
 /** The user's own line under the board, when their row is not on it. */
@@ -49,7 +51,13 @@ function standingLine(me: LeaderboardBoard['me'] | undefined): string {
  * the person it is currently about, in that order.
  */
 export const CurrentLeaderboardCard = memo(
-  ({ entries, me, period = 'This Week', onPressViewFull }: Props) => {
+  ({
+    entries,
+    me,
+    period = 'This Week',
+    onPressViewFull,
+    onPressEntry,
+  }: Props) => {
     const { colors } = useTheme();
     const meShown = entries.some(entry => entry.isCurrentUser);
 
@@ -76,7 +84,7 @@ export const CurrentLeaderboardCard = memo(
             {entries.map((entry, index) => (
               <Fragment key={entry.id}>
                 {index > 0 ? <Divider /> : null}
-                <LeaderboardEntryRow entry={entry} />
+                <LeaderboardEntryRow entry={entry} onPress={onPressEntry} />
               </Fragment>
             ))}
           </VStack>
