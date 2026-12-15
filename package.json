@@ -10,6 +10,7 @@
     "apple:check": "node scripts/check-apple-config.mjs",
     "google:check": "node scripts/check-google-config.mjs",
     "icons:app": "node scripts/write-app-icons.mjs",
+    "splash:ios": "node scripts/write-splash.mjs",
     "ios": "react-native run-ios --simulator='iPhone 18 Pro'",
     "ios:install": "cd ios && pod install && cd ..",
     "lint": "eslint .",

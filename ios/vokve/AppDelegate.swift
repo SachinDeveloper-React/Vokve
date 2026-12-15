@@ -126,6 +126,23 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
     self.bundleURL()
   }
 
+  /// The launch screen stays up until React Native has drawn its first
+  /// frame. iOS takes its own picture of LaunchScreen.storyboard away as
+  /// soon as the window appears, which is before the JavaScript has run;
+  /// without this the gap shows as a blank white screen (black in dark
+  /// mode). The same storyboard is shown again as the root view's loading
+  /// view, which React Native removes once the app is on screen.
+  ///
+  /// The view handed in is React Native's surface root view, which answers
+  /// to RCTRootView's `loadingView` without being one.
+  override func customize(_ rootView: RCTRootView) {
+    super.customize(rootView)
+    rootView.backgroundColor = UIColor(named: "SplashBackground") ?? .systemBackground
+    if let splash = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view {
+      rootView.loadingView = splash
+    }
+  }
+
   /// Over-the-air updates (D-111): a release build runs the newest
   /// JavaScript bundle Hot Updater has downloaded for this native build, or
   /// the one inside the app when there is none. A debug build keeps loading
