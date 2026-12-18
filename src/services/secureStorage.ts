@@ -7,6 +7,10 @@ import {
   type User,
 } from '../types/models';
 import { logger } from '../utils/logger';
+import {
+  clearTokenReadProblem,
+  noteTokenReadProblem,
+} from './tokenReadProblem';
 
 const TOKEN_SERVICE = 'vokve.auth.tokens';
 
@@ -62,23 +66,37 @@ async function readTokensFromKeychain(): Promise<AuthTokens | null> {
       return cachedTokens;
     }
     if (!entry) {
+      clearTokenReadProblem();
       cachedTokens = null;
       return null;
     }
 
-    const parsed = authTokensSchema.safeParse(JSON.parse(entry.password));
+    let stored: unknown = null;
+    try {
+      stored = JSON.parse(entry.password);
+    } catch {
+      stored = null;
+    }
+    const parsed = authTokensSchema.safeParse(stored);
     if (!parsed.success) {
       // A shape change means the stored blob is unusable — drop it so the
       // user gets a clean sign-in instead of a confusing failure later.
+      noteTokenReadProblem(
+        'tokens_unreadable',
+        new Error('The saved sign-in is not in a shape this build reads'),
+      );
       await secureStorage.clearTokens();
       return null;
     }
+    clearTokenReadProblem();
     cachedTokens = parsed.data;
     return parsed.data;
   } catch (error) {
     // Not remembered: a Keychain that failed once is asked again next time,
     // rather than one bad read signing the member out until the app restarts.
+    // Noted, so nobody mistakes this empty answer for "signed out" (D-146).
     logger.error('secureStorage', 'Failed to read auth tokens', error);
+    noteTokenReadProblem('keychain_error', error);
     return null;
   }
 }

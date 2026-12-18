@@ -35,9 +35,12 @@ export function useAppleCredentialWatch(): void {
       }
       ended = true;
       logger.info('appleCredential', 'Apple credential revoked; signing out');
-      useAuthStore.getState().signOut(REVOKED_NOTICE).catch(error => {
-        logger.warn('appleCredential', 'Sign-out after Apple revocation did not finish', error);
-      });
+      useAuthStore
+        .getState()
+        .signOut(REVOKED_NOTICE, { reason: 'apple_disconnected' })
+        .catch(error => {
+          logger.warn('appleCredential', 'Sign-out after Apple revocation did not finish', error);
+        });
     };
     const check = async () => {
       const state = await appleCredentialState();

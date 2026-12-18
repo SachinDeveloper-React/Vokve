@@ -120,7 +120,7 @@ export const AccountScreen = () => {
   const closeAppearance = useCallback(() => setAppearanceOpen(false), []);
 
   const handleSignOut = useCallback(() => {
-    signOut().catch(error =>
+    signOut(undefined, { screen: 'account' }).catch(error =>
       logger.error('AccountScreen', 'Sign out failed', error),
     );
   }, [signOut]);

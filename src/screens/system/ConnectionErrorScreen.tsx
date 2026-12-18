@@ -85,7 +85,7 @@ export const ConnectionErrorScreen = () => {
             disabled={isRetrying}
             // Called bare: handed over directly, the press event would
             // arrive as `signOut`'s notice.
-            onPress={() => signOut()}
+            onPress={() => signOut(undefined, { screen: 'connection_screen' })}
             icon={<Icon as={LogOut} size="md" color="textSecondary" />}
           />
         </VStack>

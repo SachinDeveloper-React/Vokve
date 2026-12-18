@@ -848,6 +848,12 @@ export const mockUserApi: UserApi = {
     currentUser = { ...currentUser, avatarUrl: null };
     return currentUser;
   },
+
+  async reportSessionEnds(reports) {
+    await delay();
+    const userId = currentUser?.id;
+    return { accepted: reports.filter(report => report.userId === userId).length };
+  },
 };
 
 /** A new account's settings, as the server creates them. */

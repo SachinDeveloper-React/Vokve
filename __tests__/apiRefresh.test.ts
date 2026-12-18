@@ -269,3 +269,43 @@ test('several requests that expire together share one refresh', async () => {
   expect(post).toHaveBeenCalledTimes(1);
   expect(expired).not.toHaveBeenCalled();
 });
+
+/**
+ * The saved sign-in that could not be *read* (D-146). A background sync can
+ * start before the phone is unlocked, or meet a Keystore that will not
+ * decrypt this once; its request goes out with no token and comes back 401.
+ * That used to read as "no tokens, so refused": the tokens it had just
+ * failed to read were cleared, and the member found themselves signed out.
+ */
+describe('a saved sign-in that could not be read', () => {
+  const { clearTokenReadProblem, noteTokenReadProblem } =
+    require('../src/services/tokenReadProblem') as typeof import('../src/services/tokenReadProblem');
+
+  afterEach(() => clearTokenReadProblem());
+
+  test('is not a refusal: the tokens stay and the session is not ended', async () => {
+    mockSecureStorage.readTokens.mockResolvedValue(null);
+    noteTokenReadProblem('keychain_error', new Error('KeyStoreException: Could not decrypt'));
+    answers = [{ status: 401 }];
+
+    await expect(apiClient.get('/activity/sync')).rejects.toMatchObject({ kind: 'unknown' });
+    expect(mockSecureStorage.clearTokens).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  test('tokens that are simply gone still end it, and say so', async () => {
+    mockSecureStorage.readTokens.mockResolvedValue(null);
+    answers = [{ status: 401 }];
+
+    await expect(apiClient.get('/me')).rejects.toMatchObject({ kind: 'unauthorized' });
+    expect(expired).toHaveBeenCalledWith('no_tokens');
+  });
+
+  test('a server refusal says it was the server', async () => {
+    answers = [{ status: 401 }];
+    refreshAnswers(() => Promise.reject(serverRefusal(401)));
+
+    await expect(apiClient.get('/me')).rejects.toMatchObject({ kind: 'unauthorized' });
+    expect(expired).toHaveBeenCalledWith('refused');
+  });
+});

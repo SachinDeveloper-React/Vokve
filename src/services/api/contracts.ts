@@ -218,7 +218,35 @@ export interface AuthApi {
    * `stepUpToken` the sensitive endpoint then takes.
    */
   stepUp(): Promise<VerificationChallenge>;
-  signOut(): Promise<{ ok: boolean }>;
+  /** `how` says why, for the server's sign-out log (D-146). */
+  signOut(how?: SignOutHow): Promise<{ ok: boolean }>;
+}
+
+/** What a sign-out says about itself (D-146). */
+export interface SignOutHow {
+  /** `apple_disconnected`: Apple withdrew this app from the member's Apple ID (RULES O16). */
+  reason?: 'signed_out' | 'apple_disconnected';
+  /** Where the member pressed it: `account`, `connection_screen`. */
+  screen?: string;
+}
+
+/** Why this phone lost a session the server never ended (D-146). */
+export type AppSessionEndReason =
+  | 'keychain_error'
+  | 'tokens_missing'
+  | 'tokens_unreadable'
+  | 'signed_out_offline';
+
+/** One such loss, kept on the phone until somebody is signed in to send it. */
+export interface SessionEndReport {
+  id: string;
+  /** Whose session it was; the server keeps it only from that account. */
+  userId: string;
+  reason: AppSessionEndReason;
+  at: string;
+  detail: string | null;
+  appVersion: string | null;
+  otaUpdate: string | null;
 }
 
 /** A page of anything: opaque cursor, `null` on the last page (BACKEND.md §3.7). */
@@ -350,6 +378,8 @@ export interface UserApi {
    * app opens on the onboarding step or on the home screen.
    */
   completeProfile(payload: CompleteProfilePayload): Promise<User>;
+  /** Sign-outs only the phone saw (D-146); answers how many were kept. */
+  reportSessionEnds(reports: SessionEndReport[]): Promise<{ accepted: number }>;
 }
 
 export interface SettingsApi {

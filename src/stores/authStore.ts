@@ -6,9 +6,17 @@ import {
 } from '../services/analytics';
 import { accountApi, authApi, userApi } from '../services/api/endpoints';
 import { setOnSessionExpired } from '../services/api/client';
+import type { SignOutHow } from '../services/api/contracts';
 import { ApiError, toApiError } from '../services/api/errors';
 import { setErrorIdentity } from '../services/errorReporting';
 import { secureStorage } from '../services/secureStorage';
+import {
+  clearSignedInMark,
+  markSignedIn,
+  noteAppSessionEnd,
+  noteLostSession,
+  sendSessionEndReports,
+} from '../services/sessionEnds';
 import { registerDevice } from '../services/device';
 import { cancelHydrationReminders } from '../services/notifications';
 import { registerForPush, unregisterFromPush } from '../services/push';
@@ -252,7 +260,11 @@ interface AuthState {
    * Ends the session. `notice` is the line the sign-in screen opens with
    * when the app, not the member, decided — Apple revoked, say.
    */
-  signOut: (notice?: string) => Promise<void>;
+  /**
+   * `how` says why, for the server's sign-out log (D-146): where the member
+   * pressed it, or that Apple withdrew the app.
+   */
+  signOut: (notice?: string, how?: SignOutHow) => Promise<void>;
   clearError: () => void;
 }
 
@@ -301,6 +313,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const tokens = await secureStorage.readTokens();
 
     if (!tokens) {
+      // A phone that believed somebody was signed in and finds no saved
+      // sign-in has lost it without anybody ending it — the Keychain or
+      // Keystore failed, or the entry went. The server cannot see that, so
+      // the phone keeps a note and sends it once signed in again (D-146).
+      noteLostSession();
       set({
         status: 'signed_out',
         user: null,
@@ -784,7 +801,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  signOut: async notice => {
+  signOut: async (notice, how) => {
     // What they did goes up first, while this session can still be used to
     // send it: afterwards the tokens are gone and the batch would be refused.
     track('sign_out');
@@ -801,15 +818,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
     // Tell the server if we can, but never block the user from leaving. The
     // push token goes first, while the session can still say whose it was.
+    const leaving = get().user?.id ?? null;
     try {
       await unregisterFromPush();
-      await authApi.signOut();
+      await authApi.signOut(how);
     } catch (error) {
       logger.warn(
         'authStore',
         'Server sign-out failed, clearing locally',
         error,
       );
+      // The server never heard it, so its log would show this phone as
+      // still signed in. Told later, from the next session (D-146).
+      if (leaving) {
+        noteAppSessionEnd(
+          leaving,
+          'signed_out_offline',
+          [how?.reason, how?.screen].filter(Boolean).join(' · ') || null,
+        );
+      }
     }
     // And the Google session on this phone, or the next person to press
     // the button on a shared handset is signed straight back into the
@@ -857,6 +884,9 @@ function hydrateUserCaches(): void {
   useRemindersStore.getState().hydrateFromServer();
   useNutritionStore.getState().hydrateFromServer();
   useVitalsStore.getState().hydrateFromServer();
+  // What this phone saw of an earlier session ending, now that somebody is
+  // signed in to say it (D-146). Never throws.
+  sendSessionEndReports();
 }
 
 /** The caches above, emptied: what the next user must not see of this one. */
@@ -903,6 +933,9 @@ useAuthStore.subscribe((state, previous) => {
     return;
   }
   const kept = state.user;
+  // Who this phone believes is signed in, outside the Keychain — so a
+  // Keychain that loses the session can be told apart from a sign-out (D-146).
+  markSignedIn(kept.id);
   secureStorage.saveUser(kept).catch(error => {
     logger.warn('authStore', 'The session user was not remembered', error);
   });
@@ -930,12 +963,17 @@ async function restorableSession(): Promise<User | null> {
 
 // When a refresh fails mid-session the API layer cannot import this store
 // without creating a cycle, so it calls back through this handler instead.
-setOnSessionExpired(() => {
+setOnSessionExpired(cause => {
   // Every request in flight can land here at once, and the ending is
   // asynchronous: without this guard the second one re-runs it while the
   // first is still stopping the service.
   if (useAuthStore.getState().status === 'signed_out') {
     return;
+  }
+  // A refusal is the server's, and the server logged it. No saved sign-in
+  // left to refresh with is this phone's own loss, and only it can say so.
+  if (cause === 'no_tokens') {
+    noteLostSession();
   }
   // Nothing awaits this: the handler is called from the API layer's error
   // path, which has its own error to throw.
@@ -1131,6 +1169,9 @@ async function endSession(notice: string | null): Promise<void> {
   // service. It is also what the user should see straight away: the sign-in
   // screen, rather than a held screen while a foreground service is asked to
   // stop.
+  // First, before anything that could be interrupted: a session that has
+  // ended must never be read on the next launch as one that was lost.
+  clearSignedInMark();
   useAuthStore.setState({
     status: 'signed_out',
     user: null,

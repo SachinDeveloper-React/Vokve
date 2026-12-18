@@ -662,7 +662,7 @@ Each foreground, **each backgrounding** (the tail of the walk between the last s
 | E | `POST /auth/sign-up` | `SignUpPayload` → `VerificationChallenge` |
 | E | `POST /auth/verify-otp` | `{ verificationId, code }` → `AuthResponse` |
 | E | `POST /auth/resend-otp` | `{ verificationId }` → `VerificationChallenge` |
-| E | `POST /auth/sign-out` | → `{ ok }`; revokes this device's refresh token |
+| E | `POST /auth/sign-out` | Body `{ reason?: 'signed_out' \| 'apple_disconnected', screen? }` (optional, never refused for it) → `{ ok }`; revokes this device's refresh token and writes the sign-out log (D-146) |
 | N | `POST /auth/email/send-otp` | (auth'd) → `VerificationChallenge { channel:'email' }`. Auto-sent after phone verification; this is the resend |
 | N | `POST /auth/otp/request` (public) | `{ identifier, purpose:'login' }` → `VerificationChallenge` — passwordless login on either channel |
 | N | `POST /auth/step-up` | → challenge; `verify-otp` then returns a short-lived `stepUpToken` required by `/checkout` when the coins part is at or above ⚙ 1,000 coins |
@@ -687,6 +687,7 @@ Each foreground, **each backgrounding** (the tail of the walk between the last s
 | N | `PUT /me/password` | Revokes every other session; answers with the count (O10) |
 | N | `POST /me/email` · `POST /me/phone` | Password, then a code to the **new** contact; `verify-otp` moves it (O11) |
 | N | `GET /me/sessions` · `POST /me/sessions/revoke-others` | Devices with a live session; the current one cannot revoke itself |
+| N | `POST /me/session-ends` | `{ reports: [{ id, userId, reason: keychain_error \| tokens_missing \| tokens_unreadable \| signed_out_offline, at, detail?, appVersion?, otaUpdate? }] }` (≤ 10) → `{ accepted }`; sign-outs only the phone saw, kept only when `userId` is the caller (D-146, RULES Z1a) |
 | N | `GET /me/export` | The whole account as JSON, once a day (P8) |
 | N | `GET/POST/DELETE /me/deletion` | Scheduled deletion with a 14-day ⚙ grace window (P5) |
 | N | `GET/POST/PATCH/DELETE /me/addresses` | Shipping |

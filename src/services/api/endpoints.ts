@@ -137,6 +137,7 @@ import type {
   WalletApi,
   WishlistApi,
   WorkoutApi,
+  SignOutHow,
 } from './contracts';
 type MockApis = typeof import('./mockApi');
 
@@ -240,9 +241,9 @@ const realAuthApi: AuthApi = {
       client.post('/auth/reset-password', { verificationId, code, password }),
     ),
 
-  signOut: (): Promise<{ ok: boolean }> =>
+  signOut: (how?: SignOutHow): Promise<{ ok: boolean }> =>
     request(z.object({ ok: z.boolean() }), client =>
-      client.post('/auth/sign-out'),
+      client.post('/auth/sign-out', how ?? {}),
     ),
 };
 
@@ -347,6 +348,10 @@ const realUserApi: UserApi = {
     request(userSchema, client => client.post('/me/avatar', input)),
   removeAvatar: () =>
     request(userSchema, client => client.delete('/me/avatar')),
+  reportSessionEnds: reports =>
+    request(z.object({ accepted: z.number() }), client =>
+      client.post('/me/session-ends', { reports }),
+    ),
 };
 
 const realSettingsApi: SettingsApi = {
@@ -1153,7 +1158,7 @@ export const authApi: AuthApi = {
       password,
     ),
   stepUp: () => pick('mockAuthApi', realAuthApi).stepUp(),
-  signOut: () => pick('mockAuthApi', realAuthApi).signOut(),
+  signOut: how => pick('mockAuthApi', realAuthApi).signOut(how),
 };
 
 export const deviceApi: DeviceApi = {
@@ -1201,6 +1206,8 @@ export const userApi: UserApi = {
     pick('mockUserApi', realUserApi).completeProfile(payload),
   uploadAvatar: input => pick('mockUserApi', realUserApi).uploadAvatar(input),
   removeAvatar: () => pick('mockUserApi', realUserApi).removeAvatar(),
+  reportSessionEnds: reports =>
+    pick('mockUserApi', realUserApi).reportSessionEnds(reports),
 };
 
 export const settingsApi: SettingsApi = {

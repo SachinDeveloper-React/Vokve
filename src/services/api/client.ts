@@ -9,6 +9,7 @@ import { authTokensSchema, type AuthTokens } from '../../types/models';
 import { logger } from '../../utils/logger';
 import { noteServerTime } from '../clock';
 import { secureStorage } from '../secureStorage';
+import { lastTokenReadProblem } from '../tokenReadProblem';
 import { ApiError, toApiError } from './errors';
 
 interface RetryableConfig extends InternalAxiosRequestConfig {
@@ -18,12 +19,20 @@ interface RetryableConfig extends InternalAxiosRequestConfig {
 }
 
 /**
+ * Why a session could not be recovered (D-146): the server refused the
+ * refresh, or this phone had no saved sign-in left to refresh with.
+ */
+export type SessionExpiryCause = 'refused' | 'no_tokens';
+
+/**
  * Called when the session cannot be recovered. The auth store registers itself
  * here rather than the client importing the store, which would be a cycle.
  */
-let onSessionExpired: (() => void) | null = null;
+let onSessionExpired: ((cause: SessionExpiryCause) => void) | null = null;
 
-export function setOnSessionExpired(handler: (() => void) | null): void {
+export function setOnSessionExpired(
+  handler: ((cause: SessionExpiryCause) => void) | null,
+): void {
   onSessionExpired = handler;
 }
 
@@ -126,7 +135,7 @@ apiClient.interceptors.request.use(async requestConfig => {
  */
 type Refreshed =
   | { tokens: AuthTokens }
-  | { tokens: null; refused: true }
+  | { tokens: null; refused: true; cause: SessionExpiryCause }
   | { tokens: null; refused: false; failure: ApiError };
 
 /**
@@ -150,7 +159,25 @@ let refreshPromise: Promise<Refreshed> | null = null;
 async function refreshTokens(): Promise<Refreshed> {
   const current = await secureStorage.readTokens();
   if (!current) {
-    return { tokens: null, refused: true };
+    // The Keychain failing to answer is not the session ending (D-146). A
+    // background sync that starts before the phone is unlocked, or meets a
+    // Keystore that will not decrypt this once, used to land here as
+    // "refused" — and clear the tokens it had just failed to read, signing
+    // the member out for a storage hiccup. The tokens are left alone and the
+    // caller gets an ordinary failure; the next read may well work.
+    const problem = lastTokenReadProblem();
+    if (problem?.reason === 'keychain_error') {
+      logger.warn('api', 'Refresh skipped: the saved sign-in could not be read', problem);
+      return {
+        tokens: null,
+        refused: false,
+        failure: new ApiError(
+          'unknown',
+          'Something went wrong. Please try again.',
+        ),
+      };
+    }
+    return { tokens: null, refused: true, cause: 'no_tokens' };
   }
 
   for (let attempt = 0; ; attempt += 1) {
@@ -210,7 +237,7 @@ async function askForRefresh(refreshToken: string): Promise<Refreshed> {
         failure.kind === 'forbidden' ||
         failure.kind === 'not_found');
     return refused
-      ? { tokens: null, refused: true }
+      ? { tokens: null, refused: true, cause: 'refused' }
       : { tokens: null, refused: false, failure };
   }
 }
@@ -297,7 +324,7 @@ apiClient.interceptors.response.use(
         // Only a refusal ends the session.
         if (refreshed.refused) {
           await secureStorage.clearTokens();
-          onSessionExpired?.();
+          onSessionExpired?.(refreshed.cause);
           throw apiError;
         }
         // A refresh that never reached the server leaves it alone: the
