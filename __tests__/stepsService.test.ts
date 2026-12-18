@@ -16,12 +16,17 @@ import {
   allowHealthConnectWrites,
   enableStepCounting,
   endStepSession,
+  keepCountingForLostSession,
   startStepSession,
   runStepSyncTask,
   stopStepsForSignOut,
   syncStepsInBackground,
   type StepProfile,
 } from '../src/services/steps';
+import {
+  clearTokenReadProblem,
+  noteTokenReadProblem,
+} from '../src/services/tokenReadProblem';
 import { useStepsStore } from '../src/stores/stepsStore';
 import { addDays, todayIso } from '../src/utils/date';
 
@@ -50,6 +55,18 @@ jest.mock('../src/services/api/endpoints', () => ({
 
 jest.mock('../src/services/device', () => ({
   getDeviceId: () => 'dev_1',
+}));
+
+// Signed in unless a test says otherwise: the headless sync asks first.
+const mockSecureStorage = { readTokens: jest.fn() };
+jest.mock('../src/services/secureStorage', () => ({
+  get secureStorage() {
+    return mockSecureStorage;
+  },
+}));
+const mockRefusal: { last: { countingStopped: boolean } | null } = { last: null };
+jest.mock('../src/services/api/client', () => ({
+  lastSessionRefusal: () => mockRefusal.last,
 }));
 
 // The development console report reads the tracker on its own; not here.
@@ -167,6 +184,10 @@ beforeEach(() => {
   tracker.getStepsForDate.mockImplementation(async (date: string) =>
     day(date, date === today ? 500 : 0),
   );
+  mockSecureStorage.readTokens.mockResolvedValue({ accessToken: 'a' });
+  mockRefusal.last = null;
+  clearTokenReadProblem();
+
   tracker.getTrackingState.mockResolvedValue('idle');
   tracker.getHealthConnectStatus.mockResolvedValue({ grantedReadTypes: [] });
   tracker.hasAttestationKey.mockResolvedValue(false);
@@ -769,6 +790,162 @@ describe('who the phone counts for', () => {
     expect(state.trackingWanted).toBe(true);
     expect(state.signedOutAt).toBeGreaterThanOrEqual(before);
     expect(tracker.setOtherDevicesSteps).toHaveBeenLastCalledWith(today, 0);
+  });
+});
+
+describe('a session that was lost, not signed out of (D-147)', () => {
+  const HOUR = 3_600_000;
+  const lost = (hoursAgo: number) =>
+    useStepsStore.setState({
+      ownerId: 'user_a',
+      trackingWanted: true,
+      sessionLostAt: Date.now() - hoursAgo * HOUR,
+    });
+
+  beforeEach(() => {
+    tracker.getTrackingState.mockResolvedValue('running');
+  });
+
+  test('counting goes on, and the notification asks them to sign in', async () => {
+    useStepsStore.setState({ ownerId: 'user_a', trackingWanted: true });
+    const before = Date.now();
+
+    await keepCountingForLostSession();
+
+    expect(tracker.stopTracking).not.toHaveBeenCalled();
+    expect(tracker.updateConfig).toHaveBeenCalledWith({
+      notificationText: 'Sign in to save your steps',
+    });
+    const state = useStepsStore.getState();
+    expect(state.sessionLostAt).toBeGreaterThanOrEqual(before);
+    expect(state.signedOutAt).toBeNull();
+  });
+
+  test('the three days run from the first time, not from the last launch', async () => {
+    lost(50);
+    const since = useStepsStore.getState().sessionLostAt;
+
+    await keepCountingForLostSession();
+
+    expect(useStepsStore.getState().sessionLostAt).toBe(since);
+    expect(tracker.stopTracking).not.toHaveBeenCalled();
+    // Said once: every change of config is written to the integrity log.
+    expect(tracker.updateConfig).not.toHaveBeenCalled();
+  });
+
+  test('nobody back in three days is a sign-out like any other', async () => {
+    lost(73);
+
+    await keepCountingForLostSession();
+
+    expect(tracker.stopTracking).toHaveBeenCalled();
+    const state = useStepsStore.getState();
+    expect(state.sessionLostAt).toBeNull();
+    expect(state.signedOutAt).not.toBeNull();
+  });
+
+  test('a phone signed out on purpose is not counted on for', async () => {
+    const signedOutAt = Date.now() - HOUR;
+    useStepsStore.setState({ ownerId: 'user_a', signedOutAt });
+
+    await keepCountingForLostSession();
+
+    expect(tracker.stopTracking).toHaveBeenCalled();
+    expect(useStepsStore.getState().sessionLostAt).toBeNull();
+    // A launch is not a sign-out: the stamp stays where it was (D-56).
+    expect(useStepsStore.getState().signedOutAt).toBe(signedOutAt);
+  });
+
+  test('a real sign-out afterwards ends it', async () => {
+    lost(1);
+    await stopStepsForSignOut();
+    expect(useStepsStore.getState().sessionLostAt).toBeNull();
+  });
+
+  test('the same member back — the next day too — keeps every step, and sends them', async () => {
+    lost(30);
+    tracker.getStepsForDate.mockImplementation(async (date: string) =>
+      day(date, date === today ? 2000 : 0),
+    );
+
+    await startStepSession(PROFILE);
+    await settle();
+
+    expect(tracker.setCountFrom).not.toHaveBeenCalled();
+    expect(tracker.clearHistory).not.toHaveBeenCalled();
+    expect(tracker.stopTracking).not.toHaveBeenCalled();
+    expect(useStepsStore.getState().sessionLostAt).toBeNull();
+    expect(mockActivityApi.ingest).toHaveBeenCalledTimes(1);
+    // And the notification is back to its own words.
+    expect(tracker.initialize.mock.calls[0][0].notificationText).toContain(
+      '{distance}',
+    );
+  });
+
+  test('somebody else signing in still gets a clean phone', async () => {
+    lost(1);
+
+    await startStepSession({ ...PROFILE, userId: 'user_b' });
+
+    expect(tracker.clearHistory).toHaveBeenCalled();
+    expect(useStepsStore.getState()).toMatchObject({
+      ownerId: 'user_b',
+      sessionLostAt: null,
+    });
+  });
+
+  describe('found out with the app closed', () => {
+    beforeEach(() => {
+      useStepsStore.setState({ ownerId: 'user_a', trackingWanted: true });
+    });
+
+    test('no sign-in left: counts on, and asks the server for nothing', async () => {
+      mockSecureStorage.readTokens.mockResolvedValue(null);
+
+      await expect(syncStepsInBackground()).resolves.toBe('signed_out');
+
+      expect(mockActivityApi.ingestNonce).not.toHaveBeenCalled();
+      expect(tracker.stopTracking).not.toHaveBeenCalled();
+      expect(useStepsStore.getState().sessionLostAt).not.toBeNull();
+    });
+
+    test('the daily run is what stops it when the app is never opened', async () => {
+      lost(73);
+      mockSecureStorage.readTokens.mockResolvedValue(null);
+
+      await expect(syncStepsInBackground()).resolves.toBe('signed_out');
+
+      expect(tracker.stopTracking).toHaveBeenCalled();
+    });
+
+    test('a Keychain that failed to answer is not a lost sign-in', async () => {
+      mockSecureStorage.readTokens.mockResolvedValue(null);
+      noteTokenReadProblem('keychain_error', new Error('locked'));
+
+      await syncStepsInBackground();
+
+      expect(useStepsStore.getState().sessionLostAt).toBeNull();
+      expect(tracker.updateConfig).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['refused on this run: counts on', false],
+      ['ended on purpose from another phone: stops', true],
+    ])('%s', async (_, countingStopped) => {
+      mockActivityApi.ingestNonce.mockImplementation(async () => {
+        // What the API client does when the server turns the refresh away.
+        mockSecureStorage.readTokens.mockResolvedValue(null);
+        mockRefusal.last = { countingStopped };
+        throw new ApiError('unauthorized', 'Please sign in again.', 401);
+      });
+
+      await expect(syncStepsInBackground()).resolves.toBe('signed_out');
+
+      const state = useStepsStore.getState();
+      expect(state.signedOutAt === null).toBe(!countingStopped);
+      expect(state.sessionLostAt === null).toBe(countingStopped);
+      expect(tracker.stopTracking).toHaveBeenCalledTimes(countingStopped ? 1 : 0);
+    });
   });
 });
 

@@ -22,34 +22,96 @@ import { otaUpdater, runningOtaUpdateId } from './otaUpdates';
  *   deviceId   — the server's, returned by `POST /devices/register`, and the
  *                one every later request carries in `X-Vokve-Device-Id`.
  *
- * The install id is a credential-adjacent secret (it is half of the device
- * binding on refresh tokens), so it lives in the Keychain; the server id is
- * not, so it can sit in MMKV where it is cheap to read on every request.
+ * The install id belongs in the Keychain, and a copy of it sits in MMKV
+ * (D-147). The Keychain is where the sign-in is kept too, so the failure
+ * that signs a member out used to take this id with it: the phone came back
+ * under a new one, the server took it for a phone it had never seen, and
+ * everything walked before the sign-in was cut from the day as somebody
+ * else's (D-56) — with the steps still on the phone. On its own the id opens
+ * nothing: a refresh needs the token as well, and that stays in the Keychain.
  */
 const INSTALL_SERVICE = 'vokve.device.install';
+const INSTALL_COPY_KEY = 'vokve.device.installCopy';
 const DEVICE_ID_KEY = 'vokve.device.id';
 const storage = () => getMMKV();
 
 let installIdCache: string | null = null;
+let installIdRead: Promise<string> | null = null;
 
-export async function getInstallId(): Promise<string> {
-  if (installIdCache) return installIdCache;
+/**
+ * This install's id: the Keychain's, else the copy's, else a new one.
+ *
+ * One read at a time, so two callers on a first launch cannot each mint an
+ * id and register this phone twice.
+ */
+export function getInstallId(): Promise<string> {
+  if (installIdCache) return Promise.resolve(installIdCache);
+  installIdRead =
+    installIdRead ??
+    readInstallId().finally(() => {
+      installIdRead = null;
+    });
+  return installIdRead;
+}
+
+async function readInstallId(): Promise<string> {
+  const vendorId = await DeviceInfo.getUniqueId().catch(() => null);
+  let kept: string | null = null;
+  let readable = true;
   try {
     const entry = await Keychain.getGenericPassword({ service: INSTALL_SERVICE });
-    if (entry && entry.password) {
-      installIdCache = entry.password;
-      return installIdCache;
-    }
-    const fresh = uuid();
-    await Keychain.setGenericPassword('install', fresh, { service: INSTALL_SERVICE });
-    installIdCache = fresh;
-    return fresh;
+    kept = (entry && entry.password) || null;
   } catch (error) {
-    logger.error('device', 'Failed to read or mint install id', error);
-    // Never block the app on the Keychain: a per-process id still lets the
-    // session work, and the next launch will try again.
-    installIdCache = installIdCache ?? uuid();
-    return installIdCache;
+    readable = false;
+    logger.error('device', 'Failed to read the install id', error);
+  }
+
+  // The Keychain's wins where the two differ: it is the older, and the one
+  // the server's record of this phone's sign-ins is kept under.
+  const id = kept ?? copiedInstallId(vendorId) ?? uuid();
+  if (!kept && readable) {
+    // Gone, or never there. Not tried on a Keychain that just failed to
+    // answer: the id it holds may be fine, and this would write over it.
+    try {
+      await Keychain.setGenericPassword('install', id, { service: INSTALL_SERVICE });
+    } catch (error) {
+      // Never block the app on the Keychain: the copy carries the id, and
+      // the next launch tries again.
+      logger.error('device', 'Failed to save the install id', error);
+    }
+  }
+  copyInstallId(id, vendorId);
+  installIdCache = id;
+  return id;
+}
+
+/**
+ * The copy, if it was made on this phone. Moving to a new phone can bring
+ * the app's storage along with it, and two phones answering to one install
+ * id would overwrite each other's days — so the copy names the phone it was
+ * made on, and on any other it is nobody's.
+ */
+function copiedInstallId(vendorId: string | null): string | null {
+  if (!vendorId) return null;
+  try {
+    const copy = JSON.parse(storage().getString(INSTALL_COPY_KEY) ?? 'null');
+    return copy?.vendorId === vendorId && typeof copy.installId === 'string' && copy.installId
+      ? copy.installId
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function copyInstallId(installId: string, vendorId: string | null): void {
+  if (!vendorId) return;
+  try {
+    const copy = JSON.stringify({ installId, vendorId });
+    if (storage().getString(INSTALL_COPY_KEY) !== copy) {
+      storage().set(INSTALL_COPY_KEY, copy);
+    }
+  } catch (error) {
+    logger.warn('device', 'Could not keep a copy of the install id', error);
   }
 }
 

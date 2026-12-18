@@ -128,6 +128,15 @@ export class ApiError extends Error {
     return typeof value === 'number' && value >= 0 ? Math.ceil(value) : null;
   }
 
+  /**
+   * The server ended this session and this phone's counting with it: the
+   * member removed the phone, signed it out from another one, or deleted the
+   * account (D-147). Any other refusal leaves counting as it is.
+   */
+  get countingStopped(): boolean {
+    return this.details?.countingStopped === true;
+  }
+
   /** Wrong OTP attempts the server will still accept, when it said. */
   get attemptsRemaining(): number | null {
     const value = this.details?.attemptsRemaining;

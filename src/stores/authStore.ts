@@ -23,7 +23,7 @@ import { registerForPush, unregisterFromPush } from '../services/push';
 import {
   flushStepsForSignOut,
   stopStepsForSignOut,
-  stopStepsWhenSignedOut,
+  keepCountingForLostSession,
 } from '../services/steps';
 import { clearServerReads } from '../hooks/useServerRead';
 import { useAccountStore } from './accountStore';
@@ -329,11 +329,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // cleared by a shape change, or by a build from before they were kept
       // together.
       await secureStorage.clearUser();
-      // A service outlives the app that started it, so a phone signed out
-      // before this fix shipped — or by anything that cleared the tokens
-      // without going through `endSession` — can still be counting. Asking
-      // costs one native call on a launch that has nothing else to do.
-      await stopStepsWhenSignedOut().catch(() => {});
+      // A sign-in that was lost goes on being counted for, up to a point; a
+      // counter left running after a real sign-out is stopped. The steps
+      // service knows which this is (D-147).
+      await keepCountingForLostSession().catch(() => {});
       return;
     }
 
@@ -374,10 +373,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           apiError.kind === 'forbidden' ||
           apiError.kind === 'not_found');
       if (rejected) {
-        // The same ending as the button: tokens gone, counting stopped,
-        // caches emptied. Before this it only cleared the tokens, which left
-        // the service counting for an account the phone is no longer in.
-        await endSession(noticeForRejection(apiError));
+        // The same ending as the button — tokens gone, caches emptied — but
+        // for counting, which stops only if the server says it did.
+        await endSession(noticeForRejection(apiError), {
+          stopCounting: apiError.countingStopped,
+        });
         set({ isSubmitting: false });
         return;
       }
@@ -842,7 +842,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // the button on a shared handset is signed straight back into the
     // account that just left. Never throws.
     await forgetGoogleSession();
-    await endSession(notice ?? null);
+    await endSession(notice ?? null, { stopCounting: true });
   },
 
   clearError: () => {
@@ -963,7 +963,7 @@ async function restorableSession(): Promise<User | null> {
 
 // When a refresh fails mid-session the API layer cannot import this store
 // without creating a cycle, so it calls back through this handler instead.
-setOnSessionExpired(cause => {
+setOnSessionExpired((cause, refusal) => {
   // Every request in flight can land here at once, and the ending is
   // asynchronous: without this guard the second one re-runs it while the
   // first is still stopping the service.
@@ -977,7 +977,9 @@ setOnSessionExpired(cause => {
   }
   // Nothing awaits this: the handler is called from the API layer's error
   // path, which has its own error to throw.
-  endSession('Your session has expired. Please sign in again.').catch(error => {
+  endSession('Your session has expired. Please sign in again.', {
+    stopCounting: refusal?.countingStopped === true,
+  }).catch(error => {
     logger.warn('authStore', 'Ending an expired session did not finish', error);
   });
 });
@@ -1152,17 +1154,23 @@ async function registerOrExplain(tokens: AuthTokens): Promise<true | ApiError> {
  *
  * There are three ways out — the user pressing Sign out, the server
  * rejecting the stored session on launch, and a refresh failing
- * mid-session — and they used to end it three different ways. Only the
- * first stopped counting, so an automatic sign-out left the foreground
- * service running: the app showed the sign-in screen while the notification
- * went on counting steps for nobody, and the next person to sign in
- * inherited the last one's cached wallet and feed until the fetches landed.
+ * mid-session — and they used to end it three different ways, so the next
+ * person to sign in inherited the last one's cached wallet and feed until
+ * the fetches landed.
  *
  * So the ending is one function, and every path calls it. Local work only:
  * the server is told by whoever can still talk to it (see `signOut`), and on
  * the automatic paths every request is already being refused.
+ *
+ * The one thing that differs is counting (D-147). It stops when somebody
+ * ended the session on purpose — here, or from another phone, which the
+ * server says. A session that merely ran out or was refused goes on being
+ * counted for: the member is still walking, and has not been told yet.
  */
-async function endSession(notice: string | null): Promise<void> {
+async function endSession(
+  notice: string | null,
+  { stopCounting }: { stopCounting: boolean },
+): Promise<void> {
   // The state goes first, and synchronously. Every request in flight can
   // land on the expiry handler at once, and a guard that waited for the work
   // below would let all of them through — three sign-outs racing to stop one
@@ -1189,11 +1197,10 @@ async function endSession(notice: string | null): Promise<void> {
   forgetAppleUser();
   await secureStorage.clearTokens();
   await secureStorage.clearUser();
-  // Nobody is left to count for, and a notification that says otherwise is
-  // untrue. Never throws: counting that would not stop is not a reason to
-  // keep somebody signed in.
-  await stopStepsForSignOut().catch(error => {
-    logger.warn('authStore', 'Could not stop counting while ending the session', error);
+  // Never throws: counting that would not stop is not a reason to keep
+  // somebody signed in.
+  await (stopCounting ? stopStepsForSignOut() : keepCountingForLostSession()).catch(error => {
+    logger.warn('authStore', 'Could not settle counting while ending the session', error);
   });
   // The alarms this phone holds are the account's own reminders. Local, so
   // this works on the automatic paths too — and an app left holding them

@@ -2,10 +2,10 @@
  * Every way a session can end has to end it the same way.
  *
  * There are three: the user pressing Sign out, the server rejecting the
- * stored session at launch, and a refresh failing mid-session. Only the
- * first used to stop counting, so an automatic sign-out left the foreground
- * service running — the app showed the sign-in screen while the notification
- * went on counting steps for nobody.
+ * stored session at launch, and a refresh failing mid-session. Tokens,
+ * reminders and caches go the same way in all of them. Counting does not
+ * (D-147): it stops when somebody ended the session on purpose, and goes on
+ * for a member whose session was only lost.
  *
  * @format
  */
@@ -51,11 +51,11 @@ jest.mock('../src/services/secureStorage', () => ({ secureStorage: mockSecureSto
 // The two things an ending must do to the phone itself. A factory may only
 // reach variables whose names begin with `mock`, which is why they do.
 const mockStopSteps = jest.fn().mockResolvedValue(undefined);
-const mockStopWhenSignedOut = jest.fn().mockResolvedValue(undefined);
+const mockKeepCounting = jest.fn().mockResolvedValue(undefined);
 const mockFlushSteps = jest.fn().mockResolvedValue(undefined);
 jest.mock('../src/services/steps', () => ({
   stopStepsForSignOut: mockStopSteps,
-  stopStepsWhenSignedOut: mockStopWhenSignedOut,
+  keepCountingForLostSession: mockKeepCounting,
   flushStepsForSignOut: mockFlushSteps,
 }));
 
@@ -70,10 +70,11 @@ jest.mock('../src/services/push', () => ({
 
 // The handler the API layer calls when a refresh fails: captured here,
 // because it is the only way in to the third ending.
-const mockExpiry: { handler: (() => void) | null } = { handler: null };
+type Expiry = (cause?: string, refusal?: unknown) => void;
+const mockExpiry: { handler: Expiry | null } = { handler: null };
 jest.mock('../src/services/api/client', () => ({
   ...jest.requireActual('../src/services/api/client'),
-  setOnSessionExpired: (handler: (() => void) | null) => {
+  setOnSessionExpired: (handler: Expiry | null) => {
     mockExpiry.handler = handler;
   },
 }));
@@ -84,7 +85,8 @@ const { ApiError } = require('../src/services/api/errors') as typeof import('../
 const { useAuthStore } = require('../src/stores/authStore') as typeof import('../src/stores/authStore');
 
 const TOKENS = { accessToken: 'a', refreshToken: 'r', expiresAt: Date.now() + 60_000 };
-const rejected = () => new ApiError('unauthorized', 'Please sign in again.', 401, null, 'UNAUTHORIZED');
+const rejected = (details: Record<string, unknown> | null = null) =>
+  new ApiError('unauthorized', 'Please sign in again.', 401, details, 'UNAUTHORIZED');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -98,7 +100,7 @@ beforeEach(() => {
   });
 });
 
-describe('every ending stops the counter', () => {
+describe('every ending', () => {
   test('the sign-out button', async () => {
     await useAuthStore.getState().signOut();
     expect(mockStopSteps).toHaveBeenCalledTimes(1);
@@ -144,25 +146,40 @@ describe('every ending stops the counter', () => {
     mockExpiry.handler?.();
     await new Promise(resolve => setImmediate(resolve));
 
-    expect(mockStopSteps).toHaveBeenCalledTimes(1);
+    expect(mockKeepCounting).toHaveBeenCalledTimes(1);
     expect(mockFlushSteps).not.toHaveBeenCalled();
   });
 
-  test('a session the server rejects at launch', async () => {
+  test('a session the server rejects at launch goes on being counted for', async () => {
     mockUserApi.me.mockRejectedValue(rejected());
     await useAuthStore.getState().hydrate();
-    // The bug: this path cleared the tokens and left the service counting.
-    expect(mockStopSteps).toHaveBeenCalledTimes(1);
+    expect(mockKeepCounting).toHaveBeenCalledTimes(1);
+    expect(mockStopSteps).not.toHaveBeenCalled();
     expect(mockCancelReminders).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState()).toMatchObject({ status: 'signed_out', isSubmitting: false });
     expect(useAuthStore.getState().notice).toMatch(/session has expired/);
   });
 
+  test('a session the member ended from another phone stops the counter, at launch and mid-session', async () => {
+    // Removed from Account → Devices, signed out from there, account deleted:
+    // the server closed this phone's counting, and says so.
+    mockUserApi.me.mockRejectedValue(rejected({ countingStopped: true }));
+    await useAuthStore.getState().hydrate();
+    expect(mockStopSteps).toHaveBeenCalledTimes(1);
+
+    useAuthStore.setState({ status: 'authenticated' });
+    mockExpiry.handler?.('refused', rejected({ countingStopped: true }));
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mockStopSteps).toHaveBeenCalledTimes(2);
+    expect(mockKeepCounting).not.toHaveBeenCalled();
+  });
+
   test('a refresh that fails mid-session', async () => {
     expect(mockExpiry.handler).toBeInstanceOf(Function);
-    mockExpiry.handler?.();
+    mockExpiry.handler?.('refused', rejected());
     await new Promise(resolve => setImmediate(resolve));
-    expect(mockStopSteps).toHaveBeenCalledTimes(1);
+    expect(mockKeepCounting).toHaveBeenCalledTimes(1);
+    expect(mockStopSteps).not.toHaveBeenCalled();
     expect(mockSecureStorage.clearTokens).toHaveBeenCalled();
     expect(useAuthStore.getState()).toMatchObject({ status: 'signed_out', user: null });
     expect(useAuthStore.getState().notice).toMatch(/session has expired/);
@@ -173,7 +190,7 @@ describe('every ending stops the counter', () => {
     mockExpiry.handler?.();
     mockExpiry.handler?.();
     await new Promise(resolve => setImmediate(resolve));
-    expect(mockStopSteps).toHaveBeenCalledTimes(1);
+    expect(mockKeepCounting).toHaveBeenCalledTimes(1);
   });
 
   test('counting that will not stop does not keep anybody signed in', async () => {
@@ -183,13 +200,13 @@ describe('every ending stops the counter', () => {
     expect(mockSecureStorage.clearTokens).toHaveBeenCalled();
   });
 
-  test('a launch with no session at all still asks the service to stop', async () => {
-    // The repair path: a phone signed out before this shipped is still
-    // counting, and nothing but a launch will ever ask it to stop.
+  test('a launch with no session at all leaves the counter to the steps service', async () => {
+    // It knows whether the sign-in was lost, which is counted on, or the
+    // member signed out and the service was left running, which is stopped.
     mockSecureStorage.readTokens.mockResolvedValue(null);
     await useAuthStore.getState().hydrate();
     expect(useAuthStore.getState().status).toBe('signed_out');
-    expect(mockStopWhenSignedOut).toHaveBeenCalledTimes(1);
+    expect(mockKeepCounting).toHaveBeenCalledTimes(1);
     // Not the sign-out stop: that stamps the day, and a launch is not a
     // sign-out (D-56).
     expect(mockStopSteps).not.toHaveBeenCalled();

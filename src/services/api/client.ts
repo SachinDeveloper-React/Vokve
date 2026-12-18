@@ -28,13 +28,23 @@ export type SessionExpiryCause = 'refused' | 'no_tokens';
  * Called when the session cannot be recovered. The auth store registers itself
  * here rather than the client importing the store, which would be a cycle.
  */
-let onSessionExpired: ((cause: SessionExpiryCause) => void) | null = null;
+type SessionExpiryHandler = (
+  cause: SessionExpiryCause,
+  refusal: ApiError | null,
+) => void;
+let onSessionExpired: SessionExpiryHandler | null = null;
 
-export function setOnSessionExpired(
-  handler: ((cause: SessionExpiryCause) => void) | null,
-): void {
+export function setOnSessionExpired(handler: SessionExpiryHandler | null): void {
   onSessionExpired = handler;
 }
+
+/**
+ * The server's last refusal of a refresh, for the headless step sync: the
+ * auth store, which the handler above belongs to, is not loaded there.
+ */
+let sessionRefusal: ApiError | null = null;
+
+export const lastSessionRefusal = (): ApiError | null => sessionRefusal;
 
 /**
  * Called when the server retires this build (426). The app-status store
@@ -135,7 +145,8 @@ apiClient.interceptors.request.use(async requestConfig => {
  */
 type Refreshed =
   | { tokens: AuthTokens }
-  | { tokens: null; refused: true; cause: SessionExpiryCause }
+  | { tokens: null; refused: true; cause: 'no_tokens' }
+  | { tokens: null; refused: true; cause: 'refused'; refusal: ApiError }
   | { tokens: null; refused: false; failure: ApiError };
 
 /**
@@ -223,6 +234,7 @@ async function askForRefresh(refreshToken: string): Promise<Refreshed> {
     }
 
     await secureStorage.saveTokens(parsed.data);
+    sessionRefusal = null;
     return { tokens: parsed.data };
   } catch (error) {
     const failure = toApiError(error);
@@ -236,9 +248,11 @@ async function askForRefresh(refreshToken: string): Promise<Refreshed> {
       (failure.kind === 'unauthorized' ||
         failure.kind === 'forbidden' ||
         failure.kind === 'not_found');
-    return refused
-      ? { tokens: null, refused: true, cause: 'refused' }
-      : { tokens: null, refused: false, failure };
+    if (!refused) {
+      return { tokens: null, refused: false, failure };
+    }
+    sessionRefusal = failure;
+    return { tokens: null, refused: true, cause: 'refused', refusal: failure };
   }
 }
 
@@ -324,7 +338,10 @@ apiClient.interceptors.response.use(
         // Only a refusal ends the session.
         if (refreshed.refused) {
           await secureStorage.clearTokens();
-          onSessionExpired?.(refreshed.cause);
+          onSessionExpired?.(
+            refreshed.cause,
+            refreshed.cause === 'refused' ? refreshed.refusal : null,
+          );
           throw apiError;
         }
         // A refresh that never reached the server leaves it alone: the

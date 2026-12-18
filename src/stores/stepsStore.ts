@@ -89,6 +89,12 @@ interface StepsState {
   /** When `ownerId` last signed out on this phone; null while signed in. */
   signedOutAt: number | null;
   /**
+   * When this phone lost `ownerId`'s session without them asking — expired,
+   * refused, or gone from the Keychain (D-147). Counting goes on for them
+   * from there, for a while; null while signed in and after a real sign-out.
+   */
+  sessionLostAt: number | null;
+  /**
    * The user turned counting on and has not turned it off. Signing out
    * stops the service without clearing this, so signing back in resumes.
    */
@@ -164,6 +170,7 @@ export const useStepsStore = create<StepsState>()(
       ownerId: null,
       countingFrom: null,
       signedOutAt: null,
+      sessionLostAt: null,
       trackingWanted: false,
       queue: [],
       synced: {},
@@ -196,6 +203,7 @@ export const useStepsStore = create<StepsState>()(
         ownerId: state.ownerId,
         countingFrom: state.countingFrom,
         signedOutAt: state.signedOutAt,
+        sessionLostAt: state.sessionLostAt,
         trackingWanted: state.trackingWanted,
         queue: state.queue,
         synced: state.synced,

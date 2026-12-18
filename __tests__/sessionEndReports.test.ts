@@ -40,7 +40,7 @@ jest.mock('../src/services/secureStorage', () => ({ secureStorage: mockSecureSto
 
 jest.mock('../src/services/steps', () => ({
   stopStepsForSignOut: jest.fn().mockResolvedValue(undefined),
-  stopStepsWhenSignedOut: jest.fn().mockResolvedValue(undefined),
+  keepCountingForLostSession: jest.fn().mockResolvedValue(undefined),
   flushStepsForSignOut: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../src/services/notifications', () => ({ cancelHydrationReminders: jest.fn().mockResolvedValue(undefined) }));

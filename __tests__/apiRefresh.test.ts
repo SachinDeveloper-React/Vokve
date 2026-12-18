@@ -298,7 +298,7 @@ describe('a saved sign-in that could not be read', () => {
     answers = [{ status: 401 }];
 
     await expect(apiClient.get('/me')).rejects.toMatchObject({ kind: 'unauthorized' });
-    expect(expired).toHaveBeenCalledWith('no_tokens');
+    expect(expired).toHaveBeenCalledWith('no_tokens', null);
   });
 
   test('a server refusal says it was the server', async () => {
@@ -306,6 +306,9 @@ describe('a saved sign-in that could not be read', () => {
     refreshAnswers(() => Promise.reject(serverRefusal(401)));
 
     await expect(apiClient.get('/me')).rejects.toMatchObject({ kind: 'unauthorized' });
-    expect(expired).toHaveBeenCalledWith('refused');
+    expect(expired).toHaveBeenCalledWith(
+      'refused',
+      expect.objectContaining({ code: 'UNAUTHORIZED', countingStopped: false }),
+    );
   });
 });

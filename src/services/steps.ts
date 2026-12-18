@@ -31,8 +31,11 @@ import { track } from './analytics';
 import type { IngestIntegrity } from './api/contracts';
 import { activityApi, deviceApi } from './api/endpoints';
 import { ApiError, toApiError } from './api/errors';
+import { lastSessionRefusal } from './api/client';
 import { getDeviceId } from './device';
 import { measure } from './perf';
+import { secureStorage } from './secureStorage';
+import { lastTokenReadProblem } from './tokenReadProblem';
 
 /**
  * The step report for the console, in a development build only (see
@@ -154,6 +157,16 @@ const NOTIFICATION_COPY = {
   notificationTitle: '{steps} steps so far',
   notificationText: '{distance} {unit} · {calories} kcal',
   notificationCount: 'observed',
+} as const;
+
+/**
+ * And what it says while the phone counts for a member whose session was
+ * lost (D-147). The row is the only thing that can tell them: the app may
+ * stay closed for days, and nothing it counts is saved until they sign in.
+ * The next session's `initialize` puts the usual words back.
+ */
+const SIGNED_OUT_COPY = {
+  notificationText: 'Sign in to save your steps',
 } as const;
 
 /**
@@ -576,13 +589,16 @@ export function endStepSession(): void {
  * history and `trackingWanted` stay, so the same user signing back in picks
  * up where they were; someone else signing in gets a clean phone instead
  * (`claimOwnership`).
+ *
+ * For a sign-out somebody asked for. A session that was only lost goes
+ * through `keepCountingForLostSession`.
  */
 export async function stopStepsForSignOut(): Promise<void> {
   // A start asked for on the permission screens belongs to this account.
   startWhenReady = false;
   endStepSession();
   // The next sign-in decides from this whether today started over (D-56).
-  useStepsStore.setState({ signedOutAt: Date.now() });
+  useStepsStore.setState({ signedOutAt: Date.now(), sessionLostAt: null });
   if (!isSupported()) {
     return;
   }
@@ -598,22 +614,77 @@ export async function stopStepsForSignOut(): Promise<void> {
   await clearOtherDevicesSteps();
 }
 
+/** How long a phone counts on for a member who has not signed back in. */
+const LOST_SESSION_COUNTS_FOR_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * A session that ended without the member asking — refused, expired, or gone
+ * from the Keychain — does not stop counting (D-147). They did not sign out:
+ * they are still walking with the phone, and usually find out hours later.
+ * Stopped here, everything between the sign-out and the next sign-in was
+ * lost. The server agrees: it closes an install's counting period only when
+ * somebody ends it on purpose, so these steps count once they sign back in.
+ *
+ * The steps stay on the phone. The same member signing in carries straight
+ * on (`claimOwnership`), another one gets a clean phone, and after
+ * `LOST_SESSION_COUNTS_FOR_MS` with nobody back it is a sign-out like any
+ * other. A phone that was signed out on purpose, or never counted for
+ * anybody, is stopped instead. Safe to call again: the time runs from the
+ * first call.
+ */
+export async function keepCountingForLostSession(): Promise<void> {
+  startWhenReady = false;
+  endStepSession();
+  const { ownerId, signedOutAt, sessionLostAt } = steps();
+  if (!ownerId || signedOutAt !== null) {
+    return stopStepsWhenSignedOut();
+  }
+  const now = Date.now();
+  if (
+    sessionLostAt !== null &&
+    now - sessionLostAt >= LOST_SESSION_COUNTS_FOR_MS
+  ) {
+    logger.info('steps', 'Nobody signed back in; counting stops');
+    return stopStepsForSignOut();
+  }
+  // A stamp ahead of the clock is a clock that was put right since.
+  if (sessionLostAt !== null && sessionLostAt <= now) {
+    return;
+  }
+  useStepsStore.setState({ sessionLostAt: now });
+  if (!isSupported()) {
+    return;
+  }
+  try {
+    await StepTracker.updateConfig(SIGNED_OUT_COPY);
+  } catch (error) {
+    logger.warn('steps', 'The signed-out notification was not set', error);
+  }
+}
+
+/**
+ * Whether this phone has no sign-in left to use. A Keychain that failed to
+ * answer is not that: the tokens may well be there at the next read (D-146).
+ */
+async function signInIsLost(): Promise<boolean> {
+  return (
+    (await secureStorage.readTokens()) === null &&
+    lastTokenReadProblem()?.reason !== 'keychain_error'
+  );
+}
+
 /**
  * Stops a counter left running with nobody signed in.
  *
- * The repair path. A phone signed out by the server rather than by its owner
- * used to keep the service alive — the app showed the sign-in screen while
- * the notification went on counting — and a phone already in that state
- * stays in it until something asks the service to stop, because the service
- * outlives the app that started it. So a launch with no session asks.
+ * The repair path: the service outlives the app that started it, so a stop
+ * that did not reach it — the phone was restarted, the OS refused it —
+ * leaves the notification counting for nobody until something asks again.
  *
  * Deliberately **not** `stopStepsForSignOut`: that stamps `signedOutAt`, and
  * a launch is not a sign-out. Moving that stamp forward would make a
  * sign-in the next morning resume a day it should have started over (D-56).
  */
-export async function stopStepsWhenSignedOut(): Promise<void> {
-  startWhenReady = false;
-  endStepSession();
+async function stopStepsWhenSignedOut(): Promise<void> {
   if (!isSupported()) {
     return;
   }
@@ -651,11 +722,16 @@ export async function stopStepsWhenSignedOut(): Promise<void> {
  *   account's, and starting over would lose it. What the phone counted
  *   while signed out is never counted — tracking was stopped, and a stop is
  *   a stop (tracker 2.7).
+ * - **The same account, back after a session that was only lost**: nothing
+ *   changes. It was counted all along, and all of it is theirs (D-147).
  * - **A launch** with the session still there changes nothing.
  */
 async function claimOwnership(userId: string): Promise<void> {
-  const { ownerId, signedOutAt } = steps();
+  const { ownerId, signedOutAt, sessionLostAt } = steps();
   if (ownerId === userId) {
+    if (sessionLostAt !== null) {
+      useStepsStore.setState({ sessionLostAt: null });
+    }
     if (signedOutAt === null) {
       return;
     }
@@ -683,6 +759,7 @@ async function claimOwnership(userId: string): Promise<void> {
   useStepsStore.setState({
     ownerId: userId,
     signedOutAt: null,
+    sessionLostAt: null,
     trackingWanted: false,
     queue: [],
     synced: {},
@@ -1267,6 +1344,13 @@ export async function syncStepsInBackground(): Promise<BackgroundSyncOutcome> {
       span.attribute('path', 'signed_out');
       return 'signed_out';
     }
+    // Lost: nothing can be sent until they sign in again, and this run is
+    // what notices three days of nobody doing so with the app closed.
+    if (await signInIsLost()) {
+      span.attribute('path', 'signed_out');
+      await keepCountingForLostSession();
+      return 'signed_out';
+    }
     span.attribute('path', 'headless');
     backgroundOwner = ownerId;
     backgroundSyncs += 1;
@@ -1280,6 +1364,14 @@ export async function syncStepsInBackground(): Promise<BackgroundSyncOutcome> {
       if (backgroundSyncs === 0) {
         backgroundOwner = null;
       }
+    }
+    // The server may have ended the session on this very run. The store that
+    // ends one is not loaded headless, so the counter is told from here.
+    if (!session && (await signInIsLost())) {
+      await (lastSessionRefusal()?.countingStopped
+        ? stopStepsForSignOut()
+        : keepCountingForLostSession());
+      return 'signed_out';
     }
     return 'sent';
   });

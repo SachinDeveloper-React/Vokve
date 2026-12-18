@@ -18,8 +18,8 @@ import { useDailyStepGoal } from '../stores/settingsStore';
  * with a finished profile is in, follows their height, weight, gender and
  * goal from there, and ends when they are not.
  *
- * Ending is not stopping — see `endStepSession`. An expired session leaves
- * the phone counting; only an explicit sign-out stops it.
+ * Ending is not stopping — see `endStepSession`. A session that was lost
+ * leaves the phone counting for a while; a sign-out stops it (D-147).
  */
 export function useStepTrackingSession(): void {
   const status = useAuthStatus();
